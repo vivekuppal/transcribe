@@ -502,8 +502,11 @@ class FasterWhisperSTTModel(WhisperSTTModel):
 
     def _run(self, audio) -> dict:
         """Returns the result in the form of openai-whisper."""
+        # Whisper invents text for noise, often one sentence many times. So the VAD removes audio without speech.
+        # Text can repeat after speech too. Then it tries again with the next temperature.
         segments, info = self.audio_model.transcribe(
-            audio, language=None if self.lang == 'auto' else self.lang, beam_size=1, temperature=0)
+            audio, language=None if self.lang == 'auto' else self.lang, beam_size=1,
+            vad_filter=True, temperature=(0, 0.6, 0.9))
         segments = [{'id': index, 'start': segment.start, 'end': segment.end, 'text': segment.text}
                     for index, segment in enumerate(segments)]
         return {'text': ''.join(segment['text'] for segment in segments), 'segments': segments,

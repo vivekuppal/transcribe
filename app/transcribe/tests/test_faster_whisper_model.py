@@ -86,6 +86,14 @@ class TestFasterWhisper(unittest.TestCase):
                 model.transcribe_pcm(bytes(3200))
                 self.assertEqual(transcribe.call_args.kwargs["language"], code)
 
+    def test_text_is_not_invented_for_noise(self):
+        """Without these options, 6 s of noise became one sentence 14 times."""
+        model, _ = self.create()
+        model.transcribe_pcm(bytes(3200))
+        options = model.audio_model.transcribe.call_args.kwargs
+        self.assertTrue(options["vad_filter"])
+        self.assertEqual(options["temperature"], (0, 0.6, 0.9))
+
     def test_failed_transcription_is_reported(self):
         model, _ = self.create()
         model.audio_model.transcribe.side_effect = RuntimeError("out of memory")
