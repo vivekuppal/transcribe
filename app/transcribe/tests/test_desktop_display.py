@@ -1,6 +1,5 @@
 """Unit tests for desktop display helpers."""
 
-import datetime
 import unittest
 from types import SimpleNamespace
 
@@ -82,16 +81,6 @@ class TestDesktopDisplayManager(unittest.TestCase):
         )
         self.assertEqual(self.response_textbox.insert_calls[-1], ("0.0", "response text"))
         self.assertEqual(self.response_textbox.see_calls, ["end"])
-
-    def test_update_transcript_ui_only_runs_when_conversation_changed(self):
-        runtime = SimpleNamespace(convo=SimpleNamespace(last_update=datetime.datetime(2026, 1, 1, 12, 0, 0)))
-        transcriber = SimpleNamespace(get_transcript=lambda: "line one")
-
-        self.manager.update_transcript_ui(transcriber, self.transcript_text, runtime)
-        self.manager.update_transcript_ui(transcriber, self.transcript_text, runtime)
-
-        add_calls = [call for call in self.transcript_text.calls if call[0] == "add_text_to_bottom"]
-        self.assertEqual(add_calls, [("add_text_to_bottom", "line one")])
 
     def test_update_response_ui_writes_response_and_reschedules(self):
         responder = SimpleNamespace(response="assistant response", update_response_interval=lambda value: value)

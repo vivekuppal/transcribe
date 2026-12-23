@@ -215,10 +215,6 @@ class SelectableText(ctk.CTkFrame):
         self.text_widget.configure(state="disabled")
         self.scroll_to_bottom()
 
-    def has_keyed_row(self, row_key: str) -> bool:
-        """Whether there is a row with this key."""
-        return bool(self.text_widget.tag_ranges(self._row_tag(row_key)))
-
     def add_keyed_row(self, row_key: str, input_text: str):
         """Add a row at the bottom. The key now belongs to this row, an earlier row with it stays as it is."""
         self.text_widget.tag_delete(self._row_tag(row_key))
@@ -245,15 +241,6 @@ class SelectableText(ctk.CTkFrame):
             self.text_widget.insert(END, input_text + "\n")
         self.text_widget.configure(state="disabled")
         self.scroll_to_bottom()
-
-    def key_last_row(self, row_key: str, start_text: str):
-        """Give a key to the last row that starts with the given text."""
-        last_line_index = int(self.text_widget.index('end-1c').split('.', maxsplit=1)[0])
-        for line_number in range(last_line_index, 0, -1):
-            line_start = f"{line_number}.0"
-            if self.text_widget.get(line_start, f"{line_number}.end").startswith(start_text):
-                self.text_widget.tag_add(self._row_tag(row_key), line_start, f"{line_number + 1}.0")
-                break
 
     def delete_last_2_row(self):
         """Delete last 2 rows of text

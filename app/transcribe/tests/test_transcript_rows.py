@@ -3,6 +3,7 @@
 import tkinter as tk
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from app.transcribe.appui import AppUI
 from app.transcribe.desktop.display import DesktopDisplayManager
@@ -51,12 +52,35 @@ class TestTranscriptRows(unittest.TestCase):
 
         self.assertEqual(self.shown(), "Speaker: [One]\n\nSpeaker: [Two and three]\n\n")
 
-    def test_row_from_before_the_window_opened_is_replaced(self):
-        self.text.add_text_to_bottom("You: [Prompt]\n\nSpeaker: [Hel]\n\n")
+    def open_window(self, *rows):
+        """Open the window when there are already rows, as Conversation returns them."""
+        convo = SimpleNamespace(set_handlers=lambda *_, **__: [
+            (speaker, f"{speaker}: [{words}]\n") for speaker, words in rows])
+        self.manager.ui.response_textbox = None
+        self.manager.ui.update_interval_slider = self.manager.ui.update_interval_slider_label = None
+        with patch.object(self.manager, "update_response_ui"):
+            self.manager.update_initial_transcripts(SimpleNamespace(convo=convo, responder=None))
+
+    def test_update_of_a_row_from_before_the_window_opened_keeps_the_spacing(self):
+        self.open_window(("You", "Prompt"), ("Speaker", "Hel"), ("You", "Yes"))
+        self.assertEqual(self.shown(), "You: [Prompt]\n\nSpeaker: [Hel]\n\nYou: [Yes]\n\n")
+
         self.update("Speaker", "Hello")
         self.update("Speaker", "Hello all")
+        self.assertEqual(self.shown(), "You: [Prompt]\n\nSpeaker: [Hello all]\n\nYou: [Yes]\n\n")
 
-        self.assertEqual(self.shown().rstrip(), "You: [Prompt]\n\nSpeaker: [Hello all]")
+    def test_row_with_several_lines_from_before_the_window_opened_is_replaced_completely(self):
+        self.open_window(("Speaker", "One\n\nSpeaker: two\nthree"), ("You", "Yes"))
+        self.update("Speaker", "One two three four")
+
+        self.assertEqual(self.shown(), "Speaker: [One two three four]\n\nYou: [Yes]\n\n")
+
+    def test_only_the_latest_row_from_before_the_window_opened_changes(self):
+        self.open_window(("Speaker", "One"), ("Speaker", "Two"), ("You", "Yes"), ("Speaker", "Three"))
+        self.update("Speaker", "Three and four")
+
+        self.assertEqual(self.shown(), "Speaker: [One]\n\nSpeaker: [Two]\n\nYou: [Yes]\n\n"
+                                       "Speaker: [Three and four]\n\n")
 
     def test_edited_row_is_replaced_by_the_next_update(self):
         self.add("You", "Hello")

@@ -38,13 +38,20 @@ class Conversation:
         self._lock = threading.RLock()
         self.initialize_conversation()
 
-    def set_handlers(self, update, insert, partial=None, finalize_partial=None):
-        """Set callback handlers for update and insert events."""
+    def set_handlers(self, update, insert, partial=None, finalize_partial=None) -> list[tuple[str, str]]:
+        """Set callback handlers for update and insert events.
+
+        Returns the persona and text of the transcript rows until now. The handlers get every later
+        change, so no row is missed or shown twice."""
         with self._lock:
             self.update_handler = update
             self.insert_handler = insert
             self.partial_handler = partial
             self.finalize_partial_handler = finalize_partial
+            rows = merge(*([(time_spoken, persona, text) for text, time_spoken, _ in self.transcript_data[persona]]
+                           for persona in (constants.PERSONA_YOU, constants.PERSONA_SPEAKER)),
+                         key=lambda row: row[0])
+            return [(persona, text.removesuffix("\n")) for _, persona, text in rows]
 
     def initialize_conversation(self):
         """Populate the initial system prompt and seed conversation."""

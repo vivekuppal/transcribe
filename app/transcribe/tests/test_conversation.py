@@ -60,6 +60,18 @@ class TestConversation(unittest.TestCase):
         self.assertEqual(self.convo.get_conversation([constants.PERSONA_ASSISTANT]), "assistant: [One two three]\n\n")
         self.assertEqual(self.shown, [])
 
+    def test_rows_are_either_returned_or_sent_to_the_handlers(self):
+        self.say("Speaker", "one\ntwo")
+        self.say("You", "yes")
+        shown = []
+        rows = self.convo.set_handlers(lambda *args: shown.append(args), lambda *args: shown.append(args))
+        self.say("Speaker", "one two", update_previous=True)
+        self.say("Speaker", "three")
+
+        self.assertEqual(rows, [("You", "You: [Hello]\n"), ("Speaker", "Speaker: [one\ntwo]\n"),
+                                ("You", "You: [yes]\n")])
+        self.assertEqual(shown, [("Speaker", "Speaker: [one two]\n"), ("Speaker", "Speaker: [three]\n")])
+
     def test_transcript_update_is_one_statement(self):
         self.say("Speaker", "one")
         self.say("Speaker", "one two", update_previous=True)
