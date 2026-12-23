@@ -516,19 +516,29 @@ class FasterWhisperSTTModel(WhisperSTTModel):
         self.download_model()
         self.audio_model = self._load_on_gpu() or self._load('cpu', 'int8')
 
+    def _is_downloaded(self) -> bool:
+        """A missing preprocessor_config.json is fine. The base model has none, and faster-whisper has defaults for it."""
+        return all(glob.glob(os.path.join(glob.escape(self.model_filename), name))
+                   for name in ('model.bin', 'config.json', 'tokenizer.json', 'vocabulary.*'))
+
     def download_model(self):
-        """Download the model from Hugging Face if needed. An interrupted download continues.
-        A missing preprocessor_config.json is fine. The base model has none, and faster-whisper has defaults for it."""
-        if all(glob.glob(os.path.join(glob.escape(self.model_filename), name))
-               for name in ('model.bin', 'config.json', 'tokenizer.json', 'vocabulary.*')):
+        """Download the model from Hugging Face if needed. An interrupted download continues."""
+        if self._is_downloaded():
             return
         from faster_whisper import download_model
+        from requests import RequestException
         print(f'[INFO] Downloading the {self.model} model of faster-whisper to {self.model_filename}')
         try:
             download_model(self.model, output_dir=self.model_filename)
-        except OSError as exception:    # all errors of the connection are of this type
+            if not self._is_downloaded():   # Without a connection, there is no error if some files exist.
+                raise ConnectionError("The download was interrupted before, and it cannot continue now.")
+        except (RequestException, ConnectionError, TimeoutError) as exception:
             print(f"[ERROR] Cannot download the model: {exception}\nThis needs an internet connection once. If you "
                   "used Transcribe before, its previous engine works without a download: python main.py -stt whisper")
+            raise SystemExit(1) from exception
+        except OSError as exception:    # for example a full disk, or a folder that cannot be changed
+            print(f"[ERROR] Cannot save the model in {self.model_filename}: {exception}\n"
+                  "This is a problem with this folder or its drive. Start again when it is solved.")
             raise SystemExit(1) from exception
 
     def _load(self, device: str, compute_type: str):
