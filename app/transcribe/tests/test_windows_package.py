@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -44,6 +45,39 @@ class TestFoldersInThePackage(unittest.TestCase):
             tm.WhisperSTTModel({})
 
 
+class TestSettingsOfThePackage(unittest.TestCase):
+    # Runs main() like transcribe.exe. The settings are read again, as if no import had read them.
+    PROGRAM = """
+import sys
+sys.frozen, sys.executable, sys.argv = True, sys.argv[1] + "/transcribe.exe", ["transcribe.exe"]
+from tsutils import configuration, utilities
+utilities.get_data_path = lambda *_, **__: sys.executable + ".data/"
+import app.transcribe.main as program
+configuration.Config._instance = None
+program.create_app_runtime = lambda: None
+program.handle_batch_tasks = lambda args, config: print("engine", config["General"]["stt"]) or True
+program.main()
+"""
+
+    def test_settings_come_from_the_package_folder_and_not_from_the_current_one(self):
+        repository = BUILD_FOLDER.parent
+        parameters = (repository / "app" / "transcribe" / "parameters.yaml").read_text(encoding="utf-8")
+        for has_other_settings in (False, True):
+            with self.subTest(has_other_settings=has_other_settings), tempfile.TemporaryDirectory() as temporary:
+                package, current = Path(temporary) / "package", Path(temporary) / "current"
+                package.mkdir()
+                current.mkdir()
+                (package / "parameters.yaml").write_text(parameters, encoding="utf-8")
+                (package / "override.yaml").write_text("General: {stt: deepgram}", encoding="utf-8")
+                if has_other_settings:
+                    (current / "parameters.yaml").write_text(parameters, encoding="utf-8")
+                    (current / "override.yaml").write_text("General: {stt: whisper.cpp}", encoding="utf-8")
+                result = subprocess.run([sys.executable, "-W", "ignore", "-c", self.PROGRAM, str(package)],
+                                        cwd=current, env={**os.environ, "PYTHONPATH": str(repository)},
+                                        capture_output=True, text=True, timeout=60, check=False)
+                self.assertIn("engine deepgram", result.stdout, result.stderr)
+
+
 class TestBuildScript(unittest.TestCase):
     def setUp(self):
         self.build = load_build_script()
@@ -81,10 +115,43 @@ class TestBuildScript(unittest.TestCase):
                 path = self.folder / name
                 path.parent.mkdir(exist_ok=True)
                 path.write_bytes(content)
-                with self.assertRaises(SystemExit):
+                self.target.write_bytes(b"older package")
+                with self.assertRaises(SystemExit), patch.object(self.build.zipfile, "ZipFile") as archive:
                     self.build.write_zip(self.target, self.folder, [])
-                self.assertFalse(self.target.exists())
+                archive.assert_not_called()     # nothing private is written, not even for a moment
+                self.assert_no_package()
                 path.unlink()
+
+    def assert_no_package(self):
+        self.assertEqual([path.name for path in self.target.parent.iterdir()], [self.folder.name])
+
+    def test_interrupted_write_leaves_no_package(self):
+        (self.folder / "override.yaml").write_bytes(b"")
+        write = zipfile.ZipFile.write
+        for error in (OSError(28, "No space left on device"), KeyboardInterrupt()):
+            def fail_at_the_program(package, path, name, error=error):
+                self.assertFalse(self.target.exists())
+                write(package, path, name)
+                if name.endswith("transcribe.exe"):
+                    raise error
+
+            with self.subTest(error=error), patch.object(zipfile.ZipFile, "write", fail_at_the_program):
+                self.target.write_bytes(b"older package")
+                with self.assertRaises(type(error)):
+                    self.build.write_zip(self.target, self.folder, [])
+                self.assert_no_package()
+
+    def test_settings_that_change_during_the_write_are_not_kept(self):
+        (self.folder / "override.yaml").write_bytes(b"")
+        write = zipfile.ZipFile.write
+
+        def change_and_write(package, path, name):
+            (self.folder / "override.yaml").write_text("OpenAI: {api_key: secret}", encoding="utf-8")
+            write(package, path, name)
+
+        with patch.object(zipfile.ZipFile, "write", change_and_write), self.assertRaises(SystemExit):
+            self.build.write_zip(self.target, self.folder, [])
+        self.assert_no_package()
 
 
 if __name__ == "__main__":

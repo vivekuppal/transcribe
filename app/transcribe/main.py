@@ -9,11 +9,11 @@ if __package__ in (None, ""):
     __package__ = "app.transcribe"
 
 from tsutils import app_logging as al
-from tsutils import configuration
 
 from .appui import AppUI
 from .cli.arguments import create_args, update_args_config
 from .cli.batch import handle_batch_tasks
+from .core.config import load_config
 from .core.state import create_app_runtime
 from .desktop import DesktopController
 from .desktop.runtime import (
@@ -29,7 +29,7 @@ def main():
     """
     args = create_args()
 
-    config = configuration.Config().data
+    config = load_config().data
     runtime = create_app_runtime()
 
     update_args_config(args, config)

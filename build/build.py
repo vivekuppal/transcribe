@@ -105,21 +105,36 @@ def add_files(folder: Path, version: str):
     shutil.copytree(ROOT / "bin", folder / "bin", dirs_exist_ok=True)
 
 
-def write_zip(target: Path, folder: Path, gpu_libraries: list[Path]):
-    """Write the package and check that nothing private is in it."""
-    files = {path.relative_to(folder).as_posix(): path for path in sorted(folder.rglob("*")) if path.is_file()}
-    files.update({f"gpu/{path.name}": path for path in gpu_libraries})
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as package:
-        for name, path in files.items():
-            package.write(path, f"{NAME}/{name}")
-
-    with zipfile.ZipFile(target) as package:
-        sizes = {entry.filename: entry.file_size for entry in package.infolist()}
+def check_contents(sizes: dict[str, int]):
+    """Stop if a package with these files would have private files or settings."""
     settings = [name for name in sizes if name.endswith("override.yaml")]
     private = [name for name in sizes if name.rsplit("/", 1)[-1] in PRIVATE_FILES]
     if settings != [f"{NAME}/override.yaml"] or sizes[settings[0]] != 0 or private:
-        target.unlink()
-        raise SystemExit(f"The package had private files or settings, so it was deleted: {settings + private}")
+        raise SystemExit(f"The package would have private files or settings: {settings + private}")
+
+
+def write_zip(target: Path, folder: Path, gpu_libraries: list[Path]):
+    """Write the package. It only gets its name when it is complete and nothing private is in it."""
+    target.unlink(missing_ok=True)      # An older package must not look like the result of a failed build.
+    files = {path.relative_to(folder).as_posix(): path for path in sorted(folder.rglob("*")) if path.is_file()}
+    files.update({f"gpu/{path.name}": path for path in gpu_libraries})
+    files = {f"{NAME}/{name}": path for name, path in files.items()}
+    expected = {name: path.stat().st_size for name, path in files.items()}
+    check_contents(expected)
+
+    temporary = target.with_name(target.name + ".part")
+    try:
+        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as package:
+            for name, path in files.items():
+                package.write(path, name)
+        with zipfile.ZipFile(temporary) as package:
+            sizes = {entry.filename: entry.file_size for entry in package.infolist()}
+        check_contents(sizes)
+        if sizes != expected:
+            raise SystemExit("The files changed while the package was written. Build it again.")
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
     print(f"{target}: {target.stat().st_size / 1e6:.0f} MB, unpacked {sum(sizes.values()) / 1e6:.0f} MB")
 
 
