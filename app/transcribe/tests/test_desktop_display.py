@@ -14,12 +14,6 @@ class FakeTranscriptText:
         self.calls = []
         self.text_widget = None
 
-    def delete_row_starting_with(self, start_text):
-        self.calls.append(("delete_row_starting_with", start_text))
-
-    def replace_multiple_newlines(self):
-        self.calls.append(("replace_multiple_newlines",))
-
     def add_text_to_bottom(self, text):
         self.calls.append(("add_text_to_bottom", text))
 
@@ -37,6 +31,9 @@ class FakeTextbox:
         self.see_calls = []
         self.after_calls = []
         self.text = ""
+
+    def get(self, start, end):
+        return self.text
 
     def configure(self, **kwargs):
         self.configure_calls.append(kwargs)
@@ -76,20 +73,6 @@ class TestDesktopDisplayManager(unittest.TestCase):
         self.enqueued = []
         self.manager.bind_ui(self.ui)
 
-    def test_update_last_row_rewrites_transcript_tail(self):
-        self.manager.update_last_row("Speaker", "Speaker: [updated]")
-
-        self.assertEqual(
-            self.transcript_text.calls,
-            [
-                ("delete_row_starting_with", "Speaker"),
-                ("replace_multiple_newlines",),
-                ("add_text_to_bottom", "\n"),
-                ("add_text_to_bottom", "Speaker: [updated]"),
-                ("scroll_to_bottom",),
-            ],
-        )
-
     def test_write_response_text_updates_textbox_state(self):
         self.manager.write_response_text("response text")
 
@@ -124,6 +107,26 @@ class TestDesktopDisplayManager(unittest.TestCase):
 
         self.assertEqual(self.response_textbox.insert_calls[-1], ("0.0", "assistant response"))
         self.assertEqual(self.response_textbox.after_calls[0][0], 300)
+
+    def test_response_is_only_drawn_when_it_changed(self):
+        responder = SimpleNamespace(response="first", update_response_interval=lambda value: value)
+        runtime = SimpleNamespace(responder=SimpleNamespace(enabled=True), update_response_now=False, previous_response=None)
+
+        def poll():
+            self.manager.update_response_ui(responder, self.response_textbox, self.interval_label,
+                                            self.interval_slider, runtime)
+
+        poll()
+        poll()
+        self.manager.write_response_text("first")
+        self.assertEqual(len(self.response_textbox.insert_calls), 1)
+        self.assertEqual(len(self.response_textbox.see_calls), 1)       # the user can scroll
+
+        runtime.previous_response = "of an earlier row"
+        poll()
+        runtime.previous_response = None
+        poll()
+        self.assertEqual([text for _, text in self.response_textbox.insert_calls], ["first", "of an earlier row", "first"])
 
 
 if __name__ == "__main__":

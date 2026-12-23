@@ -154,7 +154,7 @@ class Conversation:
                         callback_args = (persona, ui_text)
                     elif self.insert_handler is not None:
                         callback = self.insert_handler
-                        callback_args = (ui_text,)
+                        callback_args = (persona, ui_text)
 
             transcript.append((convo_text, time_spoken, convo_id))
             self.last_update = datetime.datetime.utcnow()
@@ -179,10 +179,8 @@ class Conversation:
         ui_text = f"{persona}: [{text}]\n"
         if partial_id:
             callback(partial_id, ui_text)
-        elif update_previous:
-            callback(persona, ui_text)
         else:
-            callback(ui_text)
+            callback(persona, ui_text)
         return True
 
     def get_convo_id(self, persona: str, input_text: str):

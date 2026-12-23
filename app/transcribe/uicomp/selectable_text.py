@@ -50,11 +50,11 @@ Methods:
     add_text_to_bottom(self, input_text: str)
         Add text to the bottom of the Text widget.
 
-    delete_row_starting_with(self, start_text: str)
-        Delete the row that starts with the given text.
+    add_keyed_row(self, row_key: str, input_text: str)
+        Add a row that can be replaced later.
 
-    replace_multiple_newlines(self)
-        Replace multiple consecutive newline characters with a single newline character.
+    upsert_keyed_row(self, row_key: str, input_text: str)
+        Replace the row with this key, or add it.
 
     delete_last_2_row(self)
         Delete the last 2 rows of text.
@@ -215,6 +215,23 @@ class SelectableText(ctk.CTkFrame):
         self.text_widget.configure(state="disabled")
         self.scroll_to_bottom()
 
+    def has_keyed_row(self, row_key: str) -> bool:
+        """Whether there is a row with this key."""
+        return bool(self.text_widget.tag_ranges(self._row_tag(row_key)))
+
+    def add_keyed_row(self, row_key: str, input_text: str):
+        """Add a row at the bottom. The key now belongs to this row, an earlier row with it stays as it is."""
+        self.text_widget.tag_delete(self._row_tag(row_key))
+        self.upsert_keyed_row(row_key, input_text)
+
+    def replace_line(self, line_start: str, input_text: str):
+        """Replace the text of a line, which stays part of the same row."""
+        tags = [tag for tag in self.text_widget.tag_names(line_start) if tag.startswith(self._row_tag(""))]
+        self.text_widget.configure(state="normal")
+        self.text_widget.delete(line_start, f"{line_start} lineend")
+        self.text_widget.insert(line_start, input_text, tags)
+        self.text_widget.configure(state="disabled")
+
     def finalize_keyed_row(self, row_key: str, input_text: str):
         """Replace a transient row with final text and remove its provider tag."""
         tag = self._row_tag(row_key)
@@ -229,34 +246,14 @@ class SelectableText(ctk.CTkFrame):
         self.text_widget.configure(state="disabled")
         self.scroll_to_bottom()
 
-    def delete_row_starting_with(self, start_text: str):
-        """Delete the row that starts with the given text."""
-        self.text_widget.configure(state="normal")
+    def key_last_row(self, row_key: str, start_text: str):
+        """Give a key to the last row that starts with the given text."""
         last_line_index = int(self.text_widget.index('end-1c').split('.', maxsplit=1)[0])
-
         for line_number in range(last_line_index, 0, -1):
             line_start = f"{line_number}.0"
-            line_end = f"{line_number}.end"
-            line_text = self.text_widget.get(line_start, line_end).strip()
-            if line_text.startswith(start_text):
-                self.text_widget.delete(line_start, f"{line_number + 1}.0")
+            if self.text_widget.get(line_start, f"{line_number}.end").startswith(start_text):
+                self.text_widget.tag_add(self._row_tag(row_key), line_start, f"{line_number + 1}.0")
                 break
-
-        self.text_widget.configure(state="disabled")
-
-    def replace_multiple_newlines(self):
-        """Replace multiple consecutive lines with only newline characters
-        with a single newline character.
-        """
-        self.text_widget.configure(state="normal")
-        current_index = "1.0"
-        while True:
-            current_index = self.text_widget.search("\n\n\n", current_index, END)
-            if not current_index:
-                break
-            next_index = self.text_widget.index(f"{current_index} + 1c")
-            self.text_widget.delete(current_index, next_index)
-        self.text_widget.configure(state="disabled")
 
     def delete_last_2_row(self):
         """Delete last 2 rows of text
