@@ -27,7 +27,8 @@ DIST = ROOT / "dist"
 NAME = "transcribe"
 
 DATA_PACKAGES = ("customtkinter", "wordcloud", "faster_whisper")
-METADATA_PACKAGES = ("huggingface_hub", "hf_xet")   # hf_xet is only used if its version is known
+# hf_xet makes downloads faster, but pip does not always install it. It is only used if its version is known.
+METADATA_PACKAGES = ("huggingface_hub", "hf_xet")
 # They need PyTorch, or only other excluded packages need them.
 EXCLUDED_MODULES = ("torch", "torchaudio", "whisper", "funasr", "modelscope", "transformers", "numba", "llvmlite",
                     "scipy", "sympy", "tiktoken", "pytest", "bandit")
@@ -82,7 +83,8 @@ def build_program() -> Path:
                "--noconfirm", "--log-level", "WARN", "--paths", str(ROOT),
                "--distpath", str(WORK / "dist"), "--workpath", str(WORK / "temp"), "--specpath", str(WORK),
                "--collect-binaries", "ctranslate2"]
-    for option, names in (("--collect-data", DATA_PACKAGES), ("--copy-metadata", METADATA_PACKAGES),
+    metadata = [name for name in METADATA_PACKAGES if importlib.util.find_spec(name)]
+    for option, names in (("--collect-data", DATA_PACKAGES), ("--copy-metadata", metadata),
                           ("--exclude-module", EXCLUDED_MODULES)):
         for name in names:
             command += [option, name]

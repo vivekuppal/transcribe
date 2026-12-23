@@ -125,6 +125,17 @@ class TestBuildScript(unittest.TestCase):
     def assert_no_package(self):
         self.assertEqual([path.name for path in self.target.parent.iterdir()], [self.folder.name])
 
+    def test_packages_that_are_not_installed_do_not_stop_the_build(self):
+        for is_installed in (True, False):
+            with (self.subTest(is_installed=is_installed), patch.object(self.build.shutil, "copy2"),
+                  patch.object(self.build.importlib.util, "find_spec",
+                               side_effect=lambda name: name != "hf_xet" or is_installed or None),
+                  patch.object(self.build.subprocess, "run") as run):
+                self.build.build_program()
+                command = run.call_args.args[0]
+                self.assertIn("huggingface_hub", command)
+                self.assertEqual("hf_xet" in command, is_installed)
+
     def test_interrupted_write_leaves_no_package(self):
         (self.folder / "override.yaml").write_bytes(b"")
         write = zipfile.ZipFile.write
