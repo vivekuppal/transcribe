@@ -7,15 +7,18 @@ if errorlevel 1 (
 )
 call venv\scripts\activate.bat
 python -m pip install --upgrade pip
+if errorlevel 1 (
+    echo Could not upgrade pip.
+    exit /b 1
+)
 
 REM Plain "pip install torch" gives a build that cannot use the GPU on Windows.
 REM 2.11.0 is the latest version with a matching TorchAudio, which SenseVoice needs.
-set "TORCH_BUILD=cpu"
-where nvidia-smi >nul 2>&1
-if not errorlevel 1 (
-    set "TORCH_BUILD=cu126"
-    REM RTX 50 series cards need CUDA 12.8. That build does not support GTX 10 series and older cards.
-    for /f "tokens=1 delims=." %%V in ('nvidia-smi --query-gpu^=compute_cap --format^=csv^,noheader') do if "%%V"=="12" set "TORCH_BUILD=cu128"
+set "TORCH_BUILD="
+for /f %%B in ('python sdk\nvidia_gpu.py') do set "TORCH_BUILD=%%B"
+if not defined TORCH_BUILD (
+    echo Could not choose a PyTorch build.
+    exit /b 1
 )
 echo Installing PyTorch build: %TORCH_BUILD%
 python -m pip install torch==2.11.0+%TORCH_BUILD% --index-url https://download.pytorch.org/whl/%TORCH_BUILD%
@@ -31,10 +34,11 @@ if errorlevel 1 (
     exit /b 1
 )
 python -m pip install pytest
+if errorlevel 1 echo WARNING: Could not install pytest. Only developers need it, to run the tests.
 
 if not "%TORCH_BUILD%"=="cpu" (
     python -c "import torch; torch.ones(1).cuda() + 1; print('Transcribe will use the GPU:', torch.cuda.get_device_name(0))"
-    if errorlevel 1 echo WARNING: PyTorch cannot use the NVIDIA GPU. Update the NVIDIA driver and run setup.bat again.
+    if errorlevel 1 echo WARNING: PyTorch cannot use the NVIDIA GPU. Check the NVIDIA driver and installation, then run setup.bat again.
 )
 
 echo To Run transcribe, execute the following command

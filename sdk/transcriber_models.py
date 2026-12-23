@@ -3,7 +3,6 @@ import os
 import datetime
 import json
 import re
-import shutil
 import subprocess
 import tempfile
 import wave
@@ -13,7 +12,7 @@ import openai
 import whisper
 import torch
 from deepgram import (DeepgramClient, FileSource, PrerecordedOptions)
-from sdk import audio_format
+from sdk import audio_format, nvidia_gpu
 from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
 from tsutils import utilities
 # import pprint
@@ -36,14 +35,14 @@ def print_gpu_status():
     """Print whether local Whisper uses the GPU, and why not if there is an NVIDIA GPU."""
     available = torch.cuda.is_available()
     print(f'[INFO] Speech To Text - Whisper using GPU: {available}')
-    if available or shutil.which('nvidia-smi') is None:     # installed with the NVIDIA driver
+    if available or not nvidia_gpu.is_present():
         return
     if torch.version.cuda is None:
         print('[WARNING] The installed PyTorch cannot use the NVIDIA GPU, so transcription is slower. '
               'Run setup.bat again to install one that can.')
     else:
         print('[WARNING] PyTorch cannot use the NVIDIA GPU, so transcription is slower. '
-              'Update the NVIDIA driver.')
+              'Check the NVIDIA driver and installation.')
 
 
 class STTModelFactory:
