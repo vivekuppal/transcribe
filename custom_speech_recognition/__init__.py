@@ -691,7 +691,9 @@ class Recognizer(AudioSource):
         def stopper(wait_for_stop=True):
             running[0] = False
             if wait_for_stop:
-                listener_thread.join()  # block until the background thread is done, which can take around 1 second
+                # This can take around 1 second. A speaker delivers no audio while it is silent, so the thread
+                # can wait for the next sound for hours. It is a daemon, so the program can exit anyway.
+                listener_thread.join(timeout=2)
 
         listener_thread = threading.Thread(target=threaded_listen, name=source_name+' Thread')
         listener_thread.daemon = True
