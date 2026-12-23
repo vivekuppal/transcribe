@@ -24,7 +24,9 @@ class WhisperSTTModel(STTModelInterface):
     provider = "whisper"
     # If text repeats, or if it is unlikely, Whisper tries again with the next temperature.
     TEMPERATURES = (0, 0.6, 0.9)
+    MIN_LOG_PROBABILITY = -1    # The limit of Whisper. Text is unlikely below it.
     MAX_COMPRESSION_RATIO = 2.4     # The limit of Whisper. Text that repeats is above it.
+    MAX_SECONDS_AT_ONCE = 30    # Whisper splits longer audio, and decides about each part.
     MAX_NO_SPEECH_PROBABILITY = 0.8     # Words that find_speech missed had up to 0.71.
 
     def __init__(self, stt_model_config: dict):
@@ -124,8 +126,12 @@ class WhisperSTTModel(STTModelInterface):
         if isinstance(audio, str):
             audio = self._read_file(audio)
         speech = find_speech(audio)
-        # Without speech, more tries would only take time.
-        result = self._run_model(audio, 0 if speech == [] else self.TEMPERATURES)
+        if speech == []:    # More tries would only take time.
+            result = self._run_model(audio, 0)
+        elif len(audio) > self.MAX_SECONDS_AT_ONCE * audio_format.SAMPLE_RATE:
+            result = self._run_model(audio, self.TEMPERATURES)
+        else:
+            result = self._run_again_if_text_repeats(audio)
         if speech is None:
             return result
         segments = [segment for segment in result['segments']
@@ -133,6 +139,17 @@ class WhisperSTTModel(STTModelInterface):
                     or not self._looks_invented(segment)]
         if len(segments) == len(result['segments']):
             return result
+        return {**result, 'text': ''.join(segment['text'] for segment in segments), 'segments': segments}
+
+    def _run_again_if_text_repeats(self, audio) -> dict:
+        """The words of a later try are more random. So they are only used instead of text that repeats, and only
+        if Whisper finds them likely. For text that is only unlikely, the first try is the best one."""
+        result = self._run_model(audio, 0)
+        if all(segment['compression_ratio'] <= self.MAX_COMPRESSION_RATIO for segment in result['segments']):
+            return result
+        result = self._run_model(audio, self.TEMPERATURES)
+        segments = [segment for segment in result['segments']
+                    if segment['temperature'] == 0 or segment['avg_logprob'] >= self.MIN_LOG_PROBABILITY]
         return {**result, 'text': ''.join(segment['text'] for segment in segments), 'segments': segments}
 
     def _looks_invented(self, segment: dict) -> bool:

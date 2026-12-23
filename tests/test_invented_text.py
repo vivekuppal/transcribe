@@ -18,8 +18,9 @@ ENGLISH_FILE = os.path.join(os.path.dirname(__file__), "english.wav")
 REPEATED = 10.2         # compression ratio of one sentence 14 times
 
 
-def segment(text, start=0.0, end=2.0, ratio=1.0, no_speech=0.1):
-    return {"id": 0, "text": text, "start": start, "end": end, "compression_ratio": ratio, "no_speech_prob": no_speech}
+def segment(text, start=0.0, end=2.0, ratio=1.0, no_speech=0.1, temperature=0, probability=-0.2):
+    return {"id": 0, "text": text, "start": start, "end": end, "compression_ratio": ratio, "no_speech_prob": no_speech,
+            "temperature": temperature, "avg_logprob": probability}
 
 
 def noises(seconds):
@@ -86,13 +87,42 @@ class TestInventedText(unittest.TestCase):
         with patch.object(speech_finder.importlib.util, "find_spec", return_value=None):
             self.assertIsNone(speech_finder.find_speech(np.zeros(RATE, np.float32)))
 
-    def test_it_only_tries_again_when_somebody_speaks(self):
-        for speech, temperature in (([(0, 1)], (0, 0.6, 0.9)), (None, (0, 0.6, 0.9)), ([], 0)):
-            for model in self.engines([]):
-                with self.subTest(provider=model.provider, speech=speech), \
-                        patch.object(whisper_local, "find_speech", return_value=speech):
-                    model.transcribe_pcm(bytes(3200))
-                    self.assertEqual(model.audio_model.transcribe.call_args.kwargs["temperature"], temperature)
+    def check_tries(self, speech, results, expected_text, expected_temperatures, seconds=1):
+        """The library returns these results one after the other."""
+        for model in self.engines([]):
+            library = model.audio_model.transcribe
+            library.side_effect = [{"text": "".join(item["text"] for item in segments), "segments": segments,
+                                    "language": "en"} for segments in results]
+            if model.provider == "faster-whisper":
+                library.side_effect = [(iter([SimpleNamespace(**item) for item in segments]),
+                                        SimpleNamespace(language="en")) for segments in results]
+            with self.subTest(provider=model.provider, speech=speech), \
+                    patch.object(whisper_local, "find_speech", return_value=speech):
+                self.assertEqual(model.transcribe_pcm(bytes(int(2 * RATE * seconds)))["text"], expected_text)
+                self.assertEqual([call.kwargs["temperature"] for call in library.call_args_list],
+                                 expected_temperatures)
+
+    def test_it_only_tries_again_if_text_repeats_while_somebody_speaks(self):
+        repeated, better = [segment(" Yes. Yes.", ratio=2.41)], [segment(" Yes.", temperature=0.6)]
+        for speech in ([(0, 1)], None):
+            self.check_tries(speech, [repeated, better], " Yes.", [0, (0, 0.6, 0.9)])
+            self.check_tries(speech, [[segment(" Yes.", ratio=2.4)]], " Yes.", [0])
+        self.check_tries([], [repeated], "", [0])
+
+    def test_unlikely_text_of_the_first_try_is_kept(self):
+        self.check_tries([(0, 1)], [[segment(" Quiet words.", probability=-1.5)]], " Quiet words.", [0])
+
+    def test_unlikely_text_of_a_later_try_is_dropped(self):
+        repeated = [segment(" Yes. Yes.", ratio=REPEATED)]
+        for temperature, probability, text in ((0.6, -1.0, " Yes."), (0.6, -1.01, ""), (0.9, -3.7, ""), (0, -1.5, " Yes.")):
+            with self.subTest(temperature=temperature, probability=probability):
+                again = [segment(" Yes.", temperature=temperature, probability=probability)]
+                self.check_tries([(0, 1)], [repeated, again], text, [0, (0, 0.6, 0.9)])
+
+    def test_whisper_decides_about_each_part_of_a_long_file(self):
+        unlikely = [segment(" Yes.", temperature=0.9, probability=-1.5)]
+        self.check_tries([(0, 1)], [unlikely], " Yes.", [(0, 0.6, 0.9)], seconds=30.1)
+        self.check_tries([(0, 1)], [unlikely], " Yes.", [0], seconds=30)
 
 
 @unittest.skipIf(importlib.util.find_spec("faster_whisper") is None, "faster-whisper is not installed")
