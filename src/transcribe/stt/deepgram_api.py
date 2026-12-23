@@ -2,7 +2,7 @@
 
 import datetime
 
-from deepgram import DeepgramClient, FileSource, PrerecordedOptions
+from deepgram import DeepgramClient
 
 from transcribe.audio import audio_format
 from transcribe.stt.base import STTModelInterface, single_segment
@@ -15,6 +15,8 @@ class DeepgramSTTModel(STTModelInterface):
     It primarily deals with interacting with the Deepgram API.
     """
     supports_concurrent_requests = True
+    # More tries would delay the live text. While somebody speaks, the next request has the same audio again.
+    REQUEST_OPTIONS = {"timeout": 30, "max_retries": 0}
 
     def __init__(self, stt_model_config: dict):
         # Check for api_key
@@ -28,7 +30,7 @@ class DeepgramSTTModel(STTModelInterface):
         self.model = stt_model_config.get("model", "nova-3")
 
         print(f'[INFO] Using Deepgram API for transcription. Model: {self.model}')
-        self.audio_model = DeepgramClient(stt_model_config["api_key"])
+        self.audio_model = DeepgramClient(api_key=stt_model_config["api_key"])
 
     def set_lang(self, lang: str):
         """Set STT Language"""
@@ -47,67 +49,51 @@ class DeepgramSTTModel(STTModelInterface):
     def _transcribe(self, buffer_data: bytes):
         """Send the contents of an audio file to Deepgram."""
         try:
-            payload: FileSource = {
-                "buffer": buffer_data
-                }
-
-            options = PrerecordedOptions(
-                model=self.model,
-                smart_format=True,
-                utterances=True,
-                punctuate=True,
-                paragraphs=True,
-                detect_language=True)
-
-            return self.audio_model.listen.prerecorded.v("1").transcribe_file(payload, options)
+            return self._send(buffer_data)
         except Exception as exception:
-            print(exception)
+            self._print_error(exception)
 
         return None
+
+    @staticmethod
+    def _print_error(exception: Exception):
+        if hasattr(exception, "status_code"):   # an answer of Deepgram. Its own text has all headers.
+            details = exception.body.get("err_msg") if isinstance(exception.body, dict) else exception.body
+            print(f'[ERROR] Deepgram: {details} (Status: {exception.status_code})')
+        else:
+            print(f'[ERROR] Deepgram: {exception}')
+
+    def _send(self, buffer_data: bytes, **options):
+        return self.audio_model.listen.v1.media.transcribe_file(
+            request=buffer_data,
+            model=self.model,
+            smart_format=True,
+            utterances=True,
+            punctuate=True,
+            paragraphs=True,
+            detect_language=True,
+            request_options=self.REQUEST_OPTIONS,
+            **options)
 
     def get_sentences(self, wav_file_path: str):
         """Get transcription from the provided audio file as individual sentences
         """
         try:
             with open(wav_file_path, "rb") as audio_file:
-                buffer_data = audio_file.read()
-
-            payload: FileSource = {
-                "buffer": buffer_data
-                }
-            if self.lang.startswith('en'):
-                options = PrerecordedOptions(
-                    model=self.model,
-                    smart_format=True,
-                    utterances=True,
-                    punctuate=True,
-                    paragraphs=True,
-                    detect_language=True,
-                    language=self.lang)
-            else:
-                options = PrerecordedOptions(
-                    model=self.model,
-                    smart_format=True,
-                    utterances=True,
-                    punctuate=True,
-                    paragraphs=True,
-                    detect_language=True,
-                    language=self.lang)
-
-            response = self.audio_model.listen.prerecorded.v("1").transcribe_file(payload, options)
+                response = self._send(audio_file.read(), language=self.lang)
             # This is not necessary and just a debugging aid
             log_file = f"{utilities.get_data_path(app_name='Transcribe')}/logs/deep.json"
             with open(log_file, mode='a', encoding='utf-8') as deep_log:
-                deep_log.write(response.to_json(indent=4))
+                deep_log.write(response.model_dump_json(indent=4))
             results = []
             for utterance in response.results.utterances:
-                start = str(datetime.timedelta(seconds=int(utterance['start'])))
-                end = str(datetime.timedelta(seconds=int(utterance['end'])))
-                results.append(f"{start} - {end} : {utterance['transcript']}")
+                start = str(datetime.timedelta(seconds=int(utterance.start)))
+                end = str(datetime.timedelta(seconds=int(utterance.end)))
+                results.append(f"{start} - {end} : {utterance.transcript}")
 
             return results
         except Exception as exception:
-            print(exception)
+            self._print_error(exception)
 
         return None
 

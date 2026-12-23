@@ -3,7 +3,8 @@
 import unittest
 from types import SimpleNamespace
 
-from deepgram import PrerecordedResponse
+from deepgram.core.unchecked_base_model import construct_type
+from deepgram.types.listen_v1response import ListenV1Response
 from openai.types.audio import TranscriptionSegment, TranscriptionVerbose
 
 from transcribe.stt.deepgram_api import DeepgramSTTModel
@@ -96,7 +97,7 @@ class TestTranscriptionNormalization(unittest.TestCase):
 
     def test_deepgram_sentences_are_preferred_to_utterances(self):
         model = object.__new__(DeepgramSTTModel)
-        response = PrerecordedResponse.from_dict({"results": {
+        response = construct_type(type_=ListenV1Response, object_={"results": {
             "channels": [{"alternatives": [{
                 "transcript": "First. Second.",
                 "paragraphs": {"transcript": "First. Second.", "paragraphs": [{

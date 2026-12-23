@@ -1,8 +1,5 @@
 import datetime
-from deepgram import (
-    DeepgramClient,
-    FileSource,
-    PrerecordedOptions)
+from deepgram import DeepgramClient
 
 
 # Create Deepgram API key at https://console.deepgram.com/signup?jump=keys
@@ -19,20 +16,16 @@ def main():
     with open(PATH_TO_FILE, 'rb') as audio_file:
         buffer_data = audio_file.read()
 
-    payload: FileSource = {
-        "buffer": buffer_data,
-    }
-
-    options = PrerecordedOptions(
-        model="nova",
+    response = deepgram.listen.v1.media.transcribe_file(
+        request=buffer_data,
+        model="nova-3",
         smart_format=True,
         utterances=True,
         punctuate=True,
         diarize=True,
         detect_language=True)
 
-    response = deepgram.listen.prerecorded.v("1").transcribe_file(payload, options)
-    print(response.to_json(indent=4))
+    print(response.model_dump_json(indent=4))
     print(f'{datetime.datetime.now()} - End transcription')
 
 
