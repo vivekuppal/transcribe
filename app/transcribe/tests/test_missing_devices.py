@@ -40,6 +40,7 @@ class TestOpenRecorder(unittest.TestCase):
         self.audio = MagicMock()
         self.audio.__enter__.return_value = self.audio
         self.audio.get_host_api_info_by_type.return_value = {"defaultOutputDevice": 3}
+        self.audio.get_default_input_device_info.return_value = {"name": "Webcam"}
         self.audio.get_device_info_by_index.side_effect = self.device
         self.audio.get_loopback_device_info_generator.return_value = [LOOPBACK]
         self.devices = {3: SPEAKERS, 5: {"index": 5, "name": "Headset", "defaultSampleRate": 44100.0}}
@@ -47,7 +48,8 @@ class TestOpenRecorder(unittest.TestCase):
         recognizer = MagicMock()
         for patcher in (patch.object(ar.pyaudio, "PyAudio", return_value=self.audio),
                         patch.object(ar.sr, "Microphone", FakeSource),
-                        patch.object(ar.sr, "Recognizer", return_value=recognizer),
+                        patch.object(ar.BaseRecorder, "recognizer_class", return_value=recognizer),
+                        patch.object(ar.MicRecorder, "recognizer_class", return_value=recognizer),
                         patch.object(ar, "configuration", config), patch.object(FakeSource, "works", True)):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -68,6 +70,7 @@ class TestOpenRecorder(unittest.TestCase):
     def test_default_devices(self):
         microphone, output = self.open(ar.MicRecorder)
         self.assertEqual((microphone.available, microphone.source.properties), (True, {"sample_rate": 16000}))
+        self.assertIn("Default Mic, Webcam", output)
         self.assertNotIn("WARNING", output)
 
         speaker, output = self.open(ar.SpeakerRecorder)
