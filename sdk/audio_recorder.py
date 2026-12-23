@@ -127,6 +127,11 @@ class BaseRecorder:
         """Get the name of this device
         """
 
+    @property
+    def is_speaking(self) -> bool:
+        """Whether there is speech now. All audio of speech that ended is in the queue."""
+        return self.enabled and self.recorder.is_speaking
+
     def enable(self):
         """Enable transcription from this device
         """

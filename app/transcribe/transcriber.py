@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+import threading
 
 
 class TranscriberInterface(ABC):
     """Common lifecycle and control surface used by the desktop application."""
 
     transcribe: bool
+    transcript_changed_event: threading.Event
 
     @abstractmethod
     def set_source_properties(self, mic_source=None, speaker_source=None):
@@ -25,6 +27,18 @@ class TranscriberInterface(ABC):
     @abstractmethod
     def set_language(self, lang: str):
         """Update the expected source-audio language."""
+
+    def has_finished_text(self, speaking: set[str]) -> bool:
+        """Whether there is new text of somebody who finished speaking.
+        Args:
+          speaking: Sources that have speech now
+        """
+        del speaking
+        return self.transcript_changed_event.is_set()
+
+    def mark_text_as_read(self):
+        """Only text that changes from now on is new."""
+        self.transcript_changed_event.clear()
 
     @abstractmethod
     def stop(self):

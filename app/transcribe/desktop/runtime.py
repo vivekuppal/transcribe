@@ -84,10 +84,14 @@ def initiate_app_threads(runtime, config: dict):
         raise SystemExit(1)
     runtime.responder.enabled = bool(config["General"]["continuous_response"])
 
+    def get_speaking() -> set[str]:
+        recorders = (runtime.user_audio_recorder, runtime.speaker_audio_recorder)
+        return {recorder.source_name for recorder in recorders if recorder.is_speaking}
+
     respond_thread = threading.Thread(
         target=runtime.responder.respond_to_transcriber,
         name="Respond",
-        args=(runtime.transcriber,),
+        args=(runtime.transcriber, get_speaking),
         daemon=True,
     )
     respond_thread.start()

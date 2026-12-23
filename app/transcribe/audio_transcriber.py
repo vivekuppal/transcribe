@@ -53,6 +53,7 @@ class _AudioSource:
         self.phrase_time = None         # when the current phrase was first spoken
         self.last_spoken = None
         self.new_phrase = True          # the current phrase has no transcript row yet
+        self.has_new_text = False       # since the text was last read for a response
 
     def clear(self, cleared_at: datetime.datetime):
         """Forget all audio captured until now. The caller holds the lock."""
@@ -70,7 +71,9 @@ class _AudioSource:
             if self.cleared_at is not None and time_spoken <= self.cleared_at:
                 return
             if self.starts_new_phrase(time_spoken):
+                has_new_text = self.has_new_text
                 self._reset()
+                self.has_new_text = has_new_text
                 self.phrase_time = time_spoken
             self.last_spoken = time_spoken
             self.audio += audio
@@ -138,6 +141,7 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
         # Determines if transcription is enabled for the application. By default it is enabled.
         self.transcribe = True
         self._sources = {name: _AudioSource() for name in (constants.PERSONA_YOU, constants.PERSONA_SPEAKER)}
+        self._captured = queue.Queue()      # the queue of the recorders, once it is known
         self.conversation = convo
 
     def set_source_properties(self, mic_source=None, speaker_source=None):
@@ -169,9 +173,32 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
         for name in self._sources:
             threading.Thread(target=self._transcribe_source, args=(name,),
                              name=f"Transcribe {name}", daemon=True).start()
+        self._captured = audio_queue
         while True:
             who_spoke, data, time_spoken = audio_queue.get()
             self._sources[who_spoke].queue.put((data, time_spoken))
+            audio_queue.task_done()
+
+    def has_finished_text(self, speaking: set[str]) -> bool:
+        """Whether there is new text of somebody who finished speaking, and all of it was transcribed."""
+        if self._captured.unfinished_tasks:
+            return False
+        return any(source.has_new_text and name not in speaking and not source.queue.unfinished_tasks
+                   for name, source in self._sources.items())
+
+    def mark_text_as_read(self):
+        """Only text that changes from now on is new."""
+        with self._all_sources_locked():
+            for source in self._sources.values():
+                source.has_new_text = False
+            self.transcript_changed_event.clear()
+
+    @contextlib.contextmanager
+    def _all_sources_locked(self):
+        with contextlib.ExitStack() as locks:
+            for source in self._sources.values():
+                locks.enter_context(source.lock)
+            yield
 
     def _transcribe_source(self, who_spoke: str):
         """Transcribe one source. Audio that arrived during a request goes into the next one
@@ -191,6 +218,8 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
                     self._transcribe_pending(who_spoke)
                 source.add(data, time_spoken, self._window_bytes)
             self._transcribe_pending(who_spoke)
+            for _ in waiting:
+                source.queue.task_done()
 
     def _is_request_full(self, source: _AudioSource, data: bytes) -> bool:
         """Whether more audio would leave too little of the window for text that was already seen.
@@ -233,9 +262,9 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
                     self.update_transcript(who_spoke, live_update.text, source.phrase_time,
                                            update_previous=live_update.update_previous)
                     source.new_phrase = False
+                    source.has_new_text = True
+                    self.transcript_changed_event.set()
                 self._commit_finished_text(who_spoke, hypothesis)
-            if changed:
-                self.transcript_changed_event.set()
         except Exception as exception:  # pylint: disable=broad-except
             # The worker has to survive, or this source would stay silent.
             print(exception)
@@ -332,12 +361,11 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
     def clear_transcript_data(self):
         """Clears all internal data associated with the transcript
         """
-        with contextlib.ExitStack() as locks:
-            for source in self._sources.values():
-                locks.enter_context(source.lock)
+        with self._all_sources_locked():
             cleared_at = datetime.datetime.utcnow()
             for source in self._sources.values():
                 source.clear(cleared_at)
+            self.transcript_changed_event.clear()
             self.live_transcript_manager.clear()
             self.conversation.clear_conversation_data()
 

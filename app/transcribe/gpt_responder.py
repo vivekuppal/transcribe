@@ -1,4 +1,5 @@
 import datetime
+import math
 import time
 from enum import Enum
 # import pprint
@@ -12,6 +13,7 @@ from tsutils import duration, utilities
 
 
 logger = al.get_module_logger(al.GPT_RESPONDER_LOGGER)
+POLL_SECONDS = 0.1      # how often to check whether somebody finished speaking
 
 SUPPORTED_REASONING_EFFORTS = {
     'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'
@@ -355,34 +357,37 @@ class GPTResponder:
                                                   time_spoken=datetime.datetime.utcnow(),
                                                   update_previous=update_previous)
 
-    def respond_to_transcriber(self, transcriber):
-        """Thread method to continously update the transcript
+    def respond_to_transcriber(self, transcriber, get_speaking=set):
+        """Thread method to get a response when the transcript has changed.
+
+        A response is requested when somebody finished speaking, because half a question gives a
+        poor response. If nobody pauses, it is requested when new text has waited for one interval.
+        Requests start at least one interval apart.
+        Args:
+          transcriber: Source of the transcript
+          get_speaking: Returns the names of the sources that have speech now
         """
+        last_request = -math.inf
         while True:
+            transcriber.transcript_changed_event.wait()
+            changed_at = time.monotonic()
+            while True:
+                now = time.monotonic()
+                # The interval can change at any time.
+                is_time = now - changed_at >= self.llm_response_interval
+                if now - last_request >= self.llm_response_interval and \
+                        (is_time or transcriber.has_finished_text(get_speaking())):
+                    break
+                time.sleep(POLL_SECONDS)
 
-            # Attempt to get responses only if transcript has changed
-            if transcriber.transcript_changed_event.is_set():
-                start_time = time.time()
-
-                transcriber.transcript_changed_event.clear()
-
-                # Do processing only if LLM transcription is enabled
-                if self.enabled:
-                    self.generate_response_from_transcript()
-
-                end_time = time.time()  # Measure end time
-                execution_time = end_time - start_time  # Calculate time to execute the function
-
-                remaining_time = self.llm_response_interval - execution_time
-                if remaining_time > 0:
-                    # print(f'llm_response_interval: {self.llm_response_interval}, execution time: {execution_time}')
-                    # print(f'Sleeping for a response for duration: {remaining_time}')
-                    time.sleep(remaining_time)
-            else:
-                time.sleep(self.llm_response_interval)
+            is_cleared = not transcriber.transcript_changed_event.is_set()
+            transcriber.mark_text_as_read()
+            if self.enabled and not is_cleared:
+                last_request = now
+                self.generate_response_from_transcript()
 
     def update_response_interval(self, interval):
-        """Change the interval for pinging LLM
+        """Change the shortest time between requests to the LLM
         """
         # Very chatty log statement
         # logger.info(GPTResponder.update_response_interval.__name__)
