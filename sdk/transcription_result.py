@@ -25,3 +25,4 @@ class TranscriptionHypothesis:
     segments: list[TranscriptSegment] = field(default_factory=list)
     audio_start_seconds: float = 0.0
     audio_end_seconds: float = 0.0
+    exact_times: bool = True    # False if the times of the segments are estimates

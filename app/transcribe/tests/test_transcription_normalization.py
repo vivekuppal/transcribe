@@ -3,6 +3,9 @@
 import unittest
 from types import SimpleNamespace
 
+from deepgram import PrerecordedResponse
+from openai.types.audio import TranscriptionSegment, TranscriptionVerbose
+
 from sdk.transcriber_models import (
     APIWhisperSTTModel,
     DeepgramSTTModel,
@@ -92,6 +95,42 @@ class TestTranscriptionNormalization(unittest.TestCase):
         self.assertEqual(result.text, "First. Second.")
         self.assertEqual(result.segments[0].start_seconds, 8.0)
         self.assertEqual(result.segments[-1].end_seconds, 10.5)
+
+    def test_deepgram_sentences_are_preferred_to_utterances(self):
+        model = object.__new__(DeepgramSTTModel)
+        response = PrerecordedResponse.from_dict({"results": {
+            "channels": [{"alternatives": [{
+                "transcript": "First. Second.",
+                "paragraphs": {"transcript": "First. Second.", "paragraphs": [{
+                    "start": 0.0, "end": 2.5, "num_words": 2, "sentences": [
+                        {"text": "First.", "start": 0.0, "end": 1.25},
+                        {"text": "Second.", "start": 1.5, "end": 2.5},
+                    ]}]},
+            }]}],
+            "utterances": [{"start": 0.0, "end": 2.5, "transcript": "First. Second."}],
+        }})
+
+        result = model.normalize_response(response, audio_start_seconds=8.0, audio_end_seconds=10.5)
+
+        self.assertEqual([(s.text, s.start_seconds, s.end_seconds) for s in result.segments],
+                         [("First.", 8.0, 9.25), ("Second.", 9.5, 10.5)])
+
+    def test_whisper_api_segments_are_normalized(self):
+        model = object.__new__(APIWhisperSTTModel)
+        response = TranscriptionVerbose.construct(text="First. Second.", segments=[
+            TranscriptionSegment.construct(id=0, start=0.0, end=1.0, text=" First."),
+            TranscriptionSegment.construct(id=1, start=1.5, end=2.5, text=" Second."),
+        ])
+
+        result = model.normalize_response(response, audio_start_seconds=8.0, audio_end_seconds=10.5)
+
+        self.assertEqual([(s.text, s.start_seconds, s.end_seconds) for s in result.segments],
+                         [("First.", 8.0, 9.0), ("Second.", 9.5, 10.5)])
+
+    def test_only_sensevoice_times_are_estimates(self):
+        response = {"text": "First. Second.", "segments": []}
+        self.assertFalse(object.__new__(SenseVoiceSTTModel).normalize_response(response).exact_times)
+        self.assertTrue(object.__new__(WhisperSTTModel).normalize_response(response).exact_times)
 
 
 if __name__ == "__main__":
