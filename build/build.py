@@ -14,6 +14,7 @@ import concurrent.futures
 import datetime
 import importlib.util
 import os
+import runpy
 import shutil
 import subprocess
 import sys
@@ -27,7 +28,8 @@ DIST = ROOT / "dist"
 NAME = "transcribe"
 
 DATA_PACKAGES = ("customtkinter", "wordcloud", "faster_whisper")
-METADATA_PACKAGES = ("huggingface_hub", "hf_xet")   # hf_xet is only used if its version is known
+# hf_xet makes downloads faster, but pip does not always install it. It is only used if its version is known.
+METADATA_PACKAGES = ("huggingface_hub", "hf_xet")
 # They need PyTorch, or only other excluded packages need them.
 EXCLUDED_MODULES = ("torch", "torchaudio", "whisper", "funasr", "modelscope", "transformers", "numba", "llvmlite",
                     "scipy", "sympy", "tiktoken", "pytest", "bandit")
@@ -38,9 +40,26 @@ RUNTIME_LIBRARIES = ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcru
 WINDOWS = Path(os.environ.get("SystemRoot", "C:\\Windows"))
 PRIVATE_FILES = ("uid.lock", "app.db", "mic.wav", "speaker.wav", "Transcribe.log")
 
-README = """Transcribe {version}
+VERSION = runpy.run_path(str(ROOT / "app" / "transcribe" / "version.py"))["VERSION"]
+# The details that Windows shows in the properties of transcribe.exe.
+VERSION_FILE = """VSVersionInfo(
+  ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}),
+  kids=[
+    StringFileInfo([StringTable("040904B0", [
+      StringStruct("CompanyName", "Lappu AI"),
+      StringStruct("FileDescription", "Transcribe"),
+      StringStruct("FileVersion", "{version}"),
+      StringStruct("OriginalFilename", "transcribe.exe"),
+      StringStruct("ProductName", "Transcribe"),
+      StringStruct("ProductVersion", "{version}")])]),
+    VarFileInfo([VarStruct("Translation", [1033, 1200])])
+  ]
+)
+"""
 
-1. Start transcribe.exe. Windows may warn about an unknown publisher, because the program is not signed.
+README = """Transcribe {version} ({commit})
+
+1. Start transcribe.exe. Windows may ask you to confirm the first start.
 2. The first start downloads the speech to text model. This needs an internet connection once.
 3. For responses, add an OpenAI API key to override.yaml:
 
@@ -59,7 +78,7 @@ def git(*arguments) -> bytes:
     return subprocess.run(["git", *arguments], cwd=ROOT, check=True, capture_output=True).stdout
 
 
-def find_version() -> str:
+def find_commit() -> str:
     """The commit, with a + if the code has changes that are not committed."""
     changes = git("status", "--porcelain", "--untracked-files=no", "--", "*.py").strip()
     return git("rev-parse", "--short", "HEAD").decode().strip() + ("+" if changes else "")
@@ -76,13 +95,24 @@ def find_gpu_libraries() -> list[Path]:
     return [folder / name for name in GPU_LIBRARIES]
 
 
+def write_version_file() -> Path:
+    """Write the details of transcribe.exe for PyInstaller."""
+    WORK.mkdir(parents=True, exist_ok=True)
+    path = WORK / "version_info.txt"
+    numbers = tuple(int(number) for number in VERSION.split(".")) + (0,)
+    path.write_text(VERSION_FILE.format(numbers=numbers, version=VERSION), encoding="utf-8")
+    return path
+
+
 def build_program() -> Path:
     """Returns the folder with transcribe.exe."""
     command = [sys.executable, "-m", "PyInstaller", str(ROOT / "build" / "launcher.py"), "--name", NAME,
+               "--version-file", str(write_version_file()),
                "--noconfirm", "--log-level", "WARN", "--paths", str(ROOT),
                "--distpath", str(WORK / "dist"), "--workpath", str(WORK / "temp"), "--specpath", str(WORK),
                "--collect-binaries", "ctranslate2"]
-    for option, names in (("--collect-data", DATA_PACKAGES), ("--copy-metadata", METADATA_PACKAGES),
+    metadata = [name for name in METADATA_PACKAGES if importlib.util.find_spec(name)]
+    for option, names in (("--collect-data", DATA_PACKAGES), ("--copy-metadata", metadata),
                           ("--exclude-module", EXCLUDED_MODULES)):
         for name in names:
             command += [option, name]
@@ -95,12 +125,12 @@ def build_program() -> Path:
     return folder
 
 
-def add_files(folder: Path, version: str):
+def add_files(folder: Path, commit: str):
     """Add the files that belong next to transcribe.exe."""
     (folder / "override.yaml").write_bytes(b"")
     (folder / "parameters.yaml").write_bytes(git("show", "HEAD:app/transcribe/parameters.yaml"))
-    (folder / "version.txt").write_text(version, encoding="utf-8")
-    (folder / "README.txt").write_text(README.format(version=version), encoding="utf-8")
+    (folder / "version.txt").write_text(commit, encoding="utf-8")
+    (folder / "README.txt").write_text(README.format(version=VERSION, commit=commit), encoding="utf-8")
     shutil.copy2(ROOT / "LICENSE", folder / "LICENSE.txt")
     shutil.copytree(ROOT / "bin", folder / "bin", dirs_exist_ok=True)
 
@@ -148,10 +178,11 @@ def main():
     if not arguments.cpu_only:
         packages["gpu+cpu"] = find_gpu_libraries()
     folder = build_program()
-    add_files(folder, find_version())
+    add_files(folder, find_commit())
     DIST.mkdir(exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor() as executor:
-        tasks = [executor.submit(write_zip, DIST / f"{datetime.date.today()}-{NAME}-{name}.zip", folder, libraries)
+        prefix = f"{datetime.date.today()}-{NAME}-{VERSION}"
+        tasks = [executor.submit(write_zip, DIST / f"{prefix}-{name}.zip", folder, libraries)
                  for name, libraries in packages.items()]
         for task in tasks:
             task.result()

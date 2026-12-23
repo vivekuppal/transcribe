@@ -37,7 +37,7 @@ bandit -ll -c ./build/bandit.yaml -r .
 
 ## Creating Windows installs
 
-Run `setup.bat` once, on a computer with an NVIDIA GPU. Then run this in the repository folder:
+Run `setup.bat` once, on a computer with an NVIDIA GPU. For a new release, change `VERSION` in `app/transcribe/version.py`. The program shows it in Help > About Transcribe. Then run this in the repository folder:
 
 ```
 build\generate_binary.bat
@@ -45,8 +45,8 @@ build\generate_binary.bat
 
 It creates two packages in the `dist` folder:
 
-- `<date>-transcribe-cpu-only.zip` works on every PC with 64-bit Windows.
-- `<date>-transcribe-gpu+cpu.zip` also has the NVIDIA libraries, so it can use an NVIDIA GPU.
+- `<date>-transcribe-<version>-cpu-only.zip` works on every PC with 64-bit Windows.
+- `<date>-transcribe-<version>-gpu+cpu.zip` also has the NVIDIA libraries, so it can use an NVIDIA GPU.
 
 `build\generate_binary.bat --cpu-only` creates only the first one, and does not need an NVIDIA GPU.
 

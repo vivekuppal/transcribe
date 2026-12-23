@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+from app.transcribe.version import VERSION
 from sdk import transcriber_models as tm
 from tsutils import utilities
 
@@ -92,6 +93,8 @@ class TestBuildScript(unittest.TestCase):
         (self.folder / "override.yaml").write_text("OpenAI: {api_key: secret}", encoding="utf-8")
         with patch.object(self.build, "git", return_value=b"committed settings") as git:
             self.build.add_files(self.folder, "abc1234")
+        self.assertEqual((self.folder / "version.txt").read_text(encoding="utf-8"), "abc1234")
+        self.assertIn(f"Transcribe {VERSION} (abc1234)", (self.folder / "README.txt").read_text(encoding="utf-8"))
         self.assertEqual((self.folder / "override.yaml").read_bytes(), b"")
         self.assertEqual((self.folder / "parameters.yaml").read_bytes(), b"committed settings")
         git.assert_called_once_with("show", "HEAD:app/transcribe/parameters.yaml")
@@ -124,6 +127,17 @@ class TestBuildScript(unittest.TestCase):
 
     def assert_no_package(self):
         self.assertEqual([path.name for path in self.target.parent.iterdir()], [self.folder.name])
+
+    def test_packages_that_are_not_installed_do_not_stop_the_build(self):
+        for is_installed in (True, False):
+            with (self.subTest(is_installed=is_installed), patch.object(self.build.shutil, "copy2"),
+                  patch.object(self.build.importlib.util, "find_spec",
+                               side_effect=lambda name: name != "hf_xet" or is_installed or None),
+                  patch.object(self.build.subprocess, "run") as run):
+                self.build.build_program()
+                command = run.call_args.args[0]
+                self.assertIn("huggingface_hub", command)
+                self.assertEqual("hf_xet" in command, is_installed)
 
     def test_interrupted_write_leaves_no_package(self):
         (self.folder / "override.yaml").write_bytes(b"")

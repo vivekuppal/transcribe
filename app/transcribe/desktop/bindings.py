@@ -47,6 +47,8 @@ class DesktopCommandBinder:
         ui.helpmenu.add_command(label="Github Repo", command=ui.open_github)
         ui.helpmenu.add_command(label="Star the Github repo", command=ui.open_github)
         ui.helpmenu.add_command(label="Report an Issue", command=ui.open_support)
+        ui.helpmenu.add_separator()
+        ui.helpmenu.add_command(label="About Transcribe", command=ui.show_about)
 
     def bind_links(self, ui):
         """Bind clickable label links."""

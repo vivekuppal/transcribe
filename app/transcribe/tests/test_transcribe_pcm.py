@@ -10,7 +10,7 @@ from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import httpx
+import httpx2
 import numpy as np
 import openai
 
@@ -50,9 +50,9 @@ class TestTranscribePcm(unittest.TestCase):
 
         def respond(request):
             requests.append(request.read())
-            return httpx.Response(200, json={"text": "hello"})
+            return httpx2.Response(200, json={"text": "hello"})
 
-        client = openai.OpenAI(api_key="test", http_client=httpx.Client(transport=httpx.MockTransport(respond)))
+        client = openai.OpenAI(api_key="test", http_client=httpx2.Client(transport=httpx2.MockTransport(respond)))
         model = model_of(tm.APIWhisperSTTModel, stt_client=client)
 
         response = model.transcribe_pcm(PCM)
