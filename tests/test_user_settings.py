@@ -18,7 +18,6 @@ class TestUserSettings(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.old, self.new = Path(folder.name, "repository.yaml"), Path(folder.name, "override.yaml")
-        self.old.write_bytes(b"")
         for name, path in (("OLD_OVERRIDE_FILE", self.old), ("OVERRIDE_FILE", self.new)):
             patcher = patch.object(config, name, path)
             patcher.start()
@@ -44,13 +43,13 @@ class TestUserSettings(unittest.TestCase):
             self.find_file()
             config.load_config().add_override_value({"OpenAI": {"audio_lang": "French"}})
         saved = config.configuration.yaml.safe_load(self.new.read_bytes())
-        self.assertEqual((saved, self.old.read_bytes()),
-                         ({"OpenAI": {"api_key": "secret", "audio_lang": "French"}}, b""))
+        self.assertEqual((saved, self.old.exists()),
+                         ({"OpenAI": {"api_key": "secret", "audio_lang": "French"}}, False))
 
     def test_settings_move_out_of_the_repository_once(self):
         self.old.write_bytes(SETTINGS)
         file, output = self.find_file()
-        self.assertEqual((file, self.new.read_bytes(), self.old.read_bytes()), (self.new, SETTINGS, b""))
+        self.assertEqual((file, self.new.read_bytes(), self.old.exists()), (self.new, SETTINGS, False))
         self.assertIn(str(self.new), output)
         self.assertNotIn("secret", output)
         self.assertEqual(self.find_file(), (self.new, ""))

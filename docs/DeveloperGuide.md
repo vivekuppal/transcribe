@@ -17,7 +17,6 @@
 | `tests` | The tests |
 | `build` | Creates the Windows packages |
 | `bin` | The program of whisper.cpp |
-| `app/transcribe` | Only what older versions need to update: the old start file, and an empty `override.yaml` |
 
 ## 🎬 Testing Code changes
 

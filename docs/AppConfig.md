@@ -17,7 +17,16 @@ To alter any default configuration specified in `parameters.yaml` file make the 
 - If you run the code: `%APPDATA%\viveku\Transcribe\override.yaml`. You can paste this path into the Windows Explorer. The file is created at the first start, and it is not part of the repository.
 - If you use a Windows package: next to `transcribe.exe`.
 
-Until version 1.0.0, the code used `app\transcribe\override.yaml`. The first start of a newer version moves your settings from there to the new file. Do not add settings to the old file any more.
+### Update from version 1.0.0
+
+This is only for people who run the code. Until version 1.0.0, it used `app\transcribe\override.yaml`. If you have settings in that file, `git pull` stops with the message that your local changes would be overwritten. Your settings are safe. Update with these two commands in PowerShell, in the folder of the repository. The first one gives your settings another name and updates. The second one puts them back:
+
+```powershell
+move app\transcribe\override.yaml app\transcribe\my-settings.yaml; if ($?) { git checkout -- app; git pull }
+move app\transcribe\my-settings.yaml app\transcribe\override.yaml
+```
+
+The next start moves your settings to the new file. If the new file already has other settings, both files stay as they are, and the program shows where they are.
 
 E.g.
 

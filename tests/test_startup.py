@@ -62,20 +62,19 @@ except RuntimeError as error:
 """
 
     def test_modules_in_the_current_folder_and_its_parents_are_not_used(self):
-        for start_file in (ROOT / "main.py", ROOT / "app" / "transcribe" / "main.py"):
-            with self.subTest(start_file=start_file), tempfile.TemporaryDirectory() as temporary:
-                current = Path(temporary, "parent", "current")
-                current.mkdir(parents=True)
-                for folder in (current, current.parent, current.parent.parent):
-                    (folder / "whisper.py").write_text("print('WRONG MODULE')", encoding="utf-8")
-                script = current / "start.py"
-                script.write_text(self.MISSING_ENGINE, encoding="utf-8")
-                environment = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
-                result = subprocess.run([sys.executable, "-W", "ignore", str(script), str(start_file)], cwd=current,
-                                        env=environment, text=True, capture_output=True, timeout=60, check=False)
-                self.assertIn("PATH []", result.stdout, result.stderr)
-                self.assertIn("ERROR The engine whisper is not installed", result.stdout, result.stderr)
-                self.assertNotIn("WRONG MODULE", result.stdout)
+        with tempfile.TemporaryDirectory() as temporary:
+            current = Path(temporary, "parent", "current")
+            current.mkdir(parents=True)
+            for folder in (current, current.parent, current.parent.parent):
+                (folder / "whisper.py").write_text("print('WRONG MODULE')", encoding="utf-8")
+            script = current / "start.py"
+            script.write_text(self.MISSING_ENGINE, encoding="utf-8")
+            environment = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+            result = subprocess.run([sys.executable, "-W", "ignore", str(script), str(ROOT / "main.py")], cwd=current,
+                                    env=environment, text=True, capture_output=True, timeout=60, check=False)
+            self.assertIn("PATH []", result.stdout, result.stderr)
+            self.assertIn("ERROR The engine whisper is not installed", result.stdout, result.stderr)
+            self.assertNotIn("WRONG MODULE", result.stdout)
 
     def test_github_page_is_loaded_without_delaying_the_start(self):
         answer = threading.Event()
