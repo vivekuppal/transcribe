@@ -25,7 +25,7 @@ Then run the Windows setup script from the repository root:
 app\transcribe\setup-sensevoice.bat
 ```
 
-The script stops with an error if the virtual environment is not using Python 3.11. It preserves an existing CPU or CUDA PyTorch installation and installs the matching TorchAudio build. If PyTorch is not installed, it installs CPU builds of PyTorch 2.11 and TorchAudio 2.11. It then installs the optional dependencies in `requirements-sensevoice.txt`. Run it again after each run of `setup.bat`, which can replace PyTorch.
+The script stops with an error if the virtual environment is not using Python 3.11. It keeps an existing CPU or CUDA PyTorch installation, which must be version 2.11 or later, and installs TorchAudio. If PyTorch is not installed, it installs the CPU build of PyTorch 2.14. It then installs the optional dependencies in `requirements-sensevoice.txt`. Run it again after each run of `setup.bat`, which can replace PyTorch.
 
 If the base environment already uses a CUDA-enabled PyTorch build, installing SenseVoice should not switch Whisper back to CPU. Verify the active build with:
 
@@ -64,7 +64,7 @@ SenseVoice:
   use_itn: True
 ```
 
-`device: auto` uses CUDA when PyTorch detects a compatible GPU and otherwise uses the CPU. SenseVoiceSmall directly supports Chinese, English, Cantonese, Japanese, and Korean. Other configured languages use automatic language detection.
+`device: auto` uses CUDA when PyTorch detects a compatible GPU and otherwise uses the CPU. With an RTX 50 series card, it uses the CPU, because `setup.bat` installs PyTorch without GPU support for these cards. SenseVoiceSmall directly supports Chinese, English, Cantonese, Japanese, and Korean. Other configured languages use automatic language detection.
 
 ## Troubleshooting
 

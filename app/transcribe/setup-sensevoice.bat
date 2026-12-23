@@ -29,22 +29,27 @@ echo Checking the installed PyTorch build...
 "%PYTHON%" -c "import torch" >nul 2>&1
 
 if errorlevel 1 (
-    echo PyTorch is not installed. Installing CPU builds of PyTorch and TorchAudio...
-    "%PYTHON%" -m pip install torch==2.11.0 torchaudio==2.11.0 --index-url "https://download.pytorch.org/whl/cpu"
-) else (
-    set "TORCH_INFO_FILE=%TEMP%\transcribe-torch-info-!RANDOM!.txt"
-    "%PYTHON%" -c "import torch; print(torch.__version__.split('+')[0], 'cu' + torch.version.cuda.replace('.', '') if torch.version.cuda else 'cpu')" > "!TORCH_INFO_FILE!"
-    for /f "usebackq tokens=1,2" %%A in ("!TORCH_INFO_FILE!") do (
-        set "TORCH_VERSION=%%A"
-        set "TORCH_FLAVOR=%%B"
+    echo PyTorch is not installed. Installing the CPU build...
+    "%PYTHON%" -m pip install torch==2.14.1 --index-url "https://download.pytorch.org/whl/cpu"
+    if errorlevel 1 (
+        echo Could not install PyTorch.
+        exit /b 1
     )
-    del "!TORCH_INFO_FILE!"
-    echo Preserving PyTorch !TORCH_VERSION! !TORCH_FLAVOR! and installing matching TorchAudio...
-    "%PYTHON%" -m pip install torchaudio==!TORCH_VERSION! --index-url "https://download.pytorch.org/whl/!TORCH_FLAVOR!"
 )
 
+"%PYTHON%" -c "import torch; exit(0 if tuple(map(int, torch.__version__.split('+')[0].split('.')[:2])) >= (2, 11) else 1)"
+
 if errorlevel 1 (
-    echo Could not prepare matching PyTorch and TorchAudio builds.
+    echo SenseVoice needs PyTorch 2.11 or later. Run setup.bat again to update it.
+    exit /b 1
+)
+
+echo Installing TorchAudio...
+REM Without --no-deps, pip could replace a PyTorch build that uses the GPU.
+"%PYTHON%" -m pip install --no-deps torchaudio==2.11.1
+
+if errorlevel 1 (
+    echo Could not install TorchAudio.
     exit /b 1
 )
 

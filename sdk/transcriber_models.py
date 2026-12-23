@@ -44,7 +44,10 @@ def print_gpu_status():
     print(f'[INFO] Speech To Text - Whisper using GPU: {available}')
     if available or not nvidia_gpu.is_present():
         return
-    if torch.version.cuda is None:
+    if torch.version.cuda is None and nvidia_gpu.needs_cuda_packages():
+        print('[WARNING] This engine cannot use an RTX 50 series card, so transcription is slower. '
+              'The default engine can: python main.py -stt faster-whisper')
+    elif torch.version.cuda is None:
         print('[WARNING] The installed PyTorch cannot use the NVIDIA GPU, so transcription is slower. '
               'Run setup.bat again to install one that can.')
     else:
@@ -63,14 +66,17 @@ def whisper_language_code(lang: str) -> str:
     return 'he' if lang == 'iw' else lang       # the language menu has the old code of Hebrew
 
 
-def pytorch_library_folder() -> str:
-    """The folder of the libraries of PyTorch, or '' without PyTorch. The ones of CUDA are there if it was
-    installed with GPU support. The Windows package has the ones of CUDA in its own folder."""
+def cuda_library_folders() -> list[str]:
+    """The folders that can have the libraries of CUDA. PyTorch has them if it was installed with GPU support.
+    For RTX 50 series cards, setup.bat installs the packages of NVIDIA. The Windows package has its own folder."""
     package_folder = utilities.get_package_folder()
     if package_folder is not None:
-        return os.path.join(package_folder, 'gpu')
-    torch = importlib.util.find_spec('torch')
-    return '' if torch is None else os.path.join(os.path.dirname(torch.origin), 'lib')
+        return [os.path.join(package_folder, 'gpu')]
+    torch, nvidia = importlib.util.find_spec('torch'), importlib.util.find_spec('nvidia')
+    folders = [] if torch is None else [os.path.join(os.path.dirname(torch.origin), 'lib')]
+    for location in nvidia.submodule_search_locations if nvidia else []:
+        folders += sorted(glob.glob(os.path.join(glob.escape(location), '*', 'bin')))
+    return folders
 
 
 def find_speech(samples) -> list[tuple[float, float]] | None:
@@ -559,14 +565,15 @@ class FasterWhisperSTTModel(WhisperSTTModel):
         """Returns None if there is no NVIDIA GPU, or if it cannot be used."""
         if not nvidia_gpu.is_present():
             return None
-        if utilities.get_package_folder() is not None and not os.path.isdir(pytorch_library_folder()):
+        if utilities.get_package_folder() is not None and not os.path.isdir(cuda_library_folders()[0]):
             print('[WARNING] This package cannot use the NVIDIA GPU, so transcription is slower. '
                   'Use the gpu+cpu package.')
             return None
         try:
             for library in self.GPU_LIBRARIES:      # the program ends without an error if one is missing
-                path = os.path.join(pytorch_library_folder(), library)
-                if os.path.exists(path):
+                paths = [os.path.join(folder, library) for folder in cuda_library_folders()]
+                path = next(filter(os.path.exists, paths), None)
+                if path:
                     ctypes.WinDLL(path)     # faster-whisper uses it, because it is loaded already
                 else:
                     ctypes.WinDLL(library, winmode=0)   # 0: search in PATH
@@ -746,7 +753,7 @@ class WhisperCPPSTTModel(STTModelInterface):
             program = os.path.join(utilities.get_package_folder(), "bin", "main.exe")
         log_file = f"{utilities.get_data_path(app_name='Transcribe')}/logs/whisper.cpp.txt"
         # The program needs CUDA libraries.
-        environment = {**os.environ, 'PATH': os.pathsep.join([os.environ.get('PATH', ''), pytorch_library_folder()])}
+        environment = {**os.environ, 'PATH': os.pathsep.join([os.environ.get('PATH', ''), *cuda_library_folders()])}
         json_file_path = wav_file_path + ".json"        # written by the program
         try:
             with open(log_file, mode='a', encoding='utf-8') as log:
