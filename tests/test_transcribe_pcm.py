@@ -1,8 +1,10 @@
 """Tests for transcribing captured audio from memory."""
 
+import contextlib
 import io
 import os
 import queue
+import tempfile
 import threading
 import unittest
 import wave
@@ -10,9 +12,11 @@ from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import httpx
 import httpx2
 import numpy as np
 import openai
+from deepgram import DeepgramClient
 
 from transcribe.conversation.audio_transcriber import WhisperTranscriber
 from transcribe.ui import runtime as desktop_runtime
@@ -23,6 +27,7 @@ from transcribe.stt.whisper_api import APIWhisperSTTModel
 from transcribe.stt.whisper_local import WhisperSTTModel
 
 PCM = np.array([0, 16384, -32768, 32767] * 4000, dtype="<i2").tobytes()     # one second
+ENGLISH_FILE = os.path.join(os.path.dirname(__file__), "english.wav")
 
 
 def read_wav(contents):
@@ -68,12 +73,50 @@ class TestTranscribePcm(unittest.TestCase):
 
     def test_deepgram_reply_is_returned(self):
         model = model_of(DeepgramSTTModel, audio_model=MagicMock(), model="nova-3")
-        transcribe_file = model.audio_model.listen.prerecorded.v.return_value.transcribe_file
+        transcribe_file = model.audio_model.listen.v1.media.transcribe_file
 
         response = model.transcribe_pcm(PCM)
 
         self.assertIs(response, transcribe_file.return_value)
-        self.assertEqual(read_wav(transcribe_file.call_args.args[0]["buffer"]), (16000, 1, PCM))
+        self.assertEqual(read_wav(transcribe_file.call_args.kwargs["request"]), (16000, 1, PCM))
+
+    def deepgram_with_server(self, status, reply):
+        """The real library, with a server that always gives this reply. Nothing leaves the computer."""
+        requests = []
+
+        def answer(request):
+            requests.append(request)
+            return httpx.Response(status, json=reply)
+
+        client = httpx.Client(transport=httpx.MockTransport(answer))
+        return model_of(DeepgramSTTModel, model="nova-3", lang="en",
+                        audio_model=DeepgramClient(api_key="key", httpx_client=client)), requests
+
+    def test_deepgram_request_and_reply(self):
+        utterance = {"start": 0.5, "end": 1.5, "transcript": "Hello."}
+        model, requests = self.deepgram_with_server(200, {"metadata": {}, "results": {
+            "channels": [{"alternatives": [{"transcript": "Hello."}]}], "utterances": [utterance]}})
+
+        result = model.normalize_response(model.transcribe_pcm(PCM), 8.0, 10.0)
+
+        self.assertEqual([(s.text, s.start_seconds, s.end_seconds) for s in result.segments], [("Hello.", 8.5, 9.5)])
+        self.assertEqual(requests[0].url.path, "/v1/listen")
+        self.assertEqual(dict(requests[0].url.params), {"model": "nova-3", **dict.fromkeys(
+            ("smart_format", "utterances", "punctuate", "paragraphs", "detect_language"), "true")})
+        self.assertEqual(read_wav(requests[0].content), (16000, 1, PCM))
+        with tempfile.TemporaryDirectory() as folder, \
+                patch("transcribe.stt.deepgram_api.utilities.get_data_path", return_value=folder):
+            os.mkdir(os.path.join(folder, "logs"))
+            self.assertEqual(model.get_sentences(ENGLISH_FILE), ["0:00:00 - 0:00:01 : Hello."])
+        self.assertEqual(requests[1].url.params["language"], "en")
+
+    def test_deepgram_error_is_short_and_there_is_no_second_try(self):
+        for status in (401, 503):
+            model, requests = self.deepgram_with_server(status, {"err_msg": "Invalid credentials."})
+            with self.subTest(status=status), contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertIsNone(model.transcribe_pcm(PCM))
+                self.assertEqual(output.getvalue(), f"[ERROR] Deepgram: Invalid credentials. (Status: {status})\n")
+                self.assertEqual(len(requests), 1)
 
     def test_engines_that_read_files_get_a_wav_file_that_is_cleaned_up(self):
         paths = []

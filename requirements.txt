@@ -19,7 +19,7 @@ gtts
 # Playsound version 1.3 has issues in playing back audio files
 # in case of continuous play back of files in quick succession
 playsound==1.2.2
-deepgram-sdk==3.2.5
+deepgram-sdk==7.24.0
 # PyTorch is installed separately by setup.bat so its package index is not
 # used to resolve unrelated dependencies from this file.
 bandit==1.9.4
