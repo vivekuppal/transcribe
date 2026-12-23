@@ -90,7 +90,7 @@ class TestStartup(unittest.TestCase):
             model.set_lang("French")
 
         load.assert_called_once()
-        with patch.object(tm, "has_speech", return_value=True):
+        with patch.object(tm, "find_speech", return_value=None):
             model.transcribe_pcm(bytes(3200))
         self.assertEqual(model.audio_model.transcribe.call_args.kwargs["language"], "French")
 

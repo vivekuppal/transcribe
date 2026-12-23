@@ -16,6 +16,10 @@ from sdk import transcriber_models as tm
 MODEL_FILES = ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt")
 
 
+def segment(**values):
+    return SimpleNamespace(compression_ratio=1.0, no_speech_prob=0.1, **values)
+
+
 class TestFasterWhisper(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -23,12 +27,13 @@ class TestFasterWhisper(unittest.TestCase):
         self.folder = folder.name
         self.library = MagicMock(download_model=MagicMock(side_effect=self.download))
         self.library.WhisperModel.return_value.transcribe.return_value = (
-            iter([SimpleNamespace(start=0.0, end=1.5, text=" Hello."), SimpleNamespace(start=1.5, end=3.0, text=" Bye.")]),
+            iter([segment(start=0.0, end=1.5, text=" Hello."), segment(start=1.5, end=3.0, text=" Bye.")]),
             SimpleNamespace(language="en"))
         self.is_gpu_present = False
         self.load_library = MagicMock()
         for patcher in (patch.dict(sys.modules, {"faster_whisper": self.library}),
                         patch.object(tm, "MODELS_DIR", folder.name),
+                        patch.object(tm, "find_speech", return_value=None),
                         patch.object(tm.importlib.util, "find_spec", return_value=SimpleNamespace(origin="torch/x.py")),
                         patch.object(tm.nvidia_gpu, "is_present", lambda: self.is_gpu_present),
                         patch.object(tm.ctypes, "WinDLL", self.load_library, create=True),
@@ -87,14 +92,6 @@ class TestFasterWhisper(unittest.TestCase):
                 model.transcribe_pcm(bytes(3200))
                 self.assertEqual(transcribe.call_args.kwargs["language"], code)
 
-    def test_text_is_not_invented_for_noise(self):
-        """Without these options, 6 s of noise became one sentence 14 times."""
-        model, _ = self.create()
-        model.transcribe_pcm(bytes(3200))
-        options = model.audio_model.transcribe.call_args.kwargs
-        self.assertTrue(options["vad_filter"])
-        self.assertEqual(options["temperature"], (0, 0.6, 0.9))
-
     def test_failed_transcription_is_reported(self):
         model, _ = self.create()
         model.audio_model.transcribe.side_effect = RuntimeError("out of memory")
@@ -126,7 +123,7 @@ class TestFasterWhisper(unittest.TestCase):
         self.is_gpu_present = True
         gpu, cpu = MagicMock(), MagicMock()
         self.library.WhisperModel.side_effect = lambda *_, device, **__: gpu if device == "cuda" else cpu
-        cpu.transcribe.return_value = ([SimpleNamespace(start=0.0, end=1.0, text=" Hello.")], SimpleNamespace(language="en"))
+        cpu.transcribe.return_value = ([segment(start=0.0, end=1.0, text=" Hello.")], SimpleNamespace(language="en"))
 
         def fail_while_reading():       # as faster-whisper does, because the segments are a generator
             raise RuntimeError("CUDA failed with error out of memory")
@@ -140,6 +137,17 @@ class TestFasterWhisper(unittest.TestCase):
         self.assertEqual(self.devices(), ["cuda", "cpu"])
         self.assertEqual(gpu.transcribe.call_count, 1)
         self.assertIn("out of memory", output.getvalue())
+
+    def test_gpu_stays_in_use_after_another_error(self):
+        self.is_gpu_present = True
+        model, _ = self.create()
+        transcribe = model.audio_model.transcribe
+        for message, device in (("invalid input shape", "cuda"), ("Library cublas64_12.dll is not found", "cpu")):
+            with self.subTest(message=message), contextlib.redirect_stdout(io.StringIO()) as output:
+                transcribe.side_effect = RuntimeError(message)
+                model.transcribe_pcm(bytes(3200))
+                self.assertEqual(self.devices()[-1], device)
+                self.assertIn(message, output.getvalue())
 
     def test_cpu_is_used_without_a_gpu(self):
         _, output = self.create()

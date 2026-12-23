@@ -70,12 +70,14 @@ def pytorch_library_folder() -> str:
     return '' if torch is None else os.path.join(os.path.dirname(torch.origin), 'lib')
 
 
-def has_speech(samples) -> bool:
-    """Whether somebody speaks in 16 kHz audio. Whisper invents text for noise, often one sentence many times."""
+def find_speech(samples) -> list[tuple[float, float]] | None:
+    """When somebody speaks in 16 kHz audio, as (start, end) in seconds. None if this is not known.
+    It can miss a short word that is very quiet."""
     if importlib.util.find_spec('faster_whisper') is None:
-        return True     # not known
+        return None
     from faster_whisper.vad import get_speech_timestamps
-    return bool(get_speech_timestamps(samples))
+    return [(speech['start'] / audio_format.SAMPLE_RATE, speech['end'] / audio_format.SAMPLE_RATE)
+            for speech in get_speech_timestamps(samples)]
 
 
 class STTModelFactory:
@@ -323,6 +325,10 @@ class WhisperSTTModel(STTModelInterface):
     """Speech to Text using the Whisper Local model
     """
     provider = "whisper"
+    # If text repeats, or if it is unlikely, Whisper tries again with the next temperature.
+    TEMPERATURES = (0, 0.6, 0.9)
+    MAX_COMPRESSION_RATIO = 2.4     # The limit of Whisper. Text that repeats is above it.
+    MAX_NO_SPEECH_PROBABILITY = 0.8     # Words that find_speech missed had up to 0.71.
 
     def __init__(self, stt_model_config: dict):
         import whisper
@@ -411,20 +417,40 @@ class WhisperSTTModel(STTModelInterface):
         return result
 
     def _run(self, audio) -> dict:
-        """Run the model on a file path or an array of 16 kHz samples."""
+        """Run the model on a file path or an array of 16 kHz samples.
+        Whisper invents text for noise, often one sentence many times. Text is only dropped if nobody
+        speaks at that time, and if the numbers of Whisper say so too. Each of them can be wrong."""
+        if isinstance(audio, str):
+            audio = self._read_file(audio)
+        speech = find_speech(audio)
+        # Without speech, more tries would only take time.
+        result = self._run_model(audio, 0 if speech == [] else self.TEMPERATURES)
+        if speech is None:
+            return result
+        segments = [segment for segment in result['segments']
+                    if any(start < segment['end'] and segment['start'] < end for start, end in speech)
+                    or not self._looks_invented(segment)]
+        if len(segments) == len(result['segments']):
+            return result
+        return {**result, 'text': ''.join(segment['text'] for segment in segments), 'segments': segments}
+
+    def _looks_invented(self, segment: dict) -> bool:
+        return segment['compression_ratio'] > self.MAX_COMPRESSION_RATIO \
+            or segment['no_speech_prob'] > self.MAX_NO_SPEECH_PROBABILITY
+
+    def _read_file(self, path: str):
+        """Returns 16 kHz samples."""
+        import whisper
+        return whisper.load_audio(path)
+
+    def _run_model(self, samples, temperature) -> dict:
         # For translation provide a decode_option for task=translate
         # options = {}
         # options['task'] = 'translate'
-        if isinstance(audio, str):
-            import whisper
-            audio = whisper.load_audio(audio)
-        if not has_speech(audio):
-            return {'text': '', 'segments': [], 'language': self.lang}
-        # Text can repeat after speech too. Then it tries again with the next temperature.
-        return self.audio_model.transcribe(audio,
+        return self.audio_model.transcribe(samples,
                                            fp16=False,
                                            language=self.lang,
-                                           temperature=(0, 0.6, 0.9))
+                                           temperature=temperature)
 
     def set_lang(self, lang: str):
         """Set Language for STT. The model is the same for all languages.
@@ -477,6 +503,7 @@ class FasterWhisperSTTModel(WhisperSTTModel):
     """
     provider = "faster-whisper"
     GPU_LIBRARIES = ('cublas64_12.dll', 'cudnn64_9.dll')
+    GPU_ERRORS = re.compile('cuda|cublas|cudnn', re.IGNORECASE)     # in the messages of the library
 
     def __init__(self, stt_model_config: dict):     # pylint: disable=super-init-not-called
         if importlib.util.find_spec('faster_whisper') is None:
@@ -523,25 +550,28 @@ class FasterWhisperSTTModel(WhisperSTTModel):
             print(f'[WARNING] faster-whisper cannot use the NVIDIA GPU, so transcription is slower: {exception}')
             return None
 
-    def _run(self, audio) -> dict:
-        """Returns the result in the form of openai-whisper. Continues with the CPU if the GPU fails,
-        for example because other programs use its memory."""
+    def _read_file(self, path: str):
+        """Returns 16 kHz samples."""
+        from faster_whisper import decode_audio
+        return decode_audio(path)
+
+    def _run_model(self, samples, temperature) -> dict:
+        """Continues with the CPU if the GPU fails, for example because other programs use its memory."""
         try:
-            return self._run_model(audio)
+            return self._run_library(samples, temperature)
         except RuntimeError as exception:
-            if self.device == 'cpu':
+            if self.device == 'cpu' or not self.GPU_ERRORS.search(str(exception)):
                 raise
             print(f'[WARNING] The GPU failed, so faster-whisper continues with the CPU: {exception}')
             self.audio_model = self._load('cpu', 'int8')
-            return self._run_model(audio)
+            return self._run_library(samples, temperature)
 
-    def _run_model(self, audio) -> dict:
-        # Whisper invents text for noise, often one sentence many times. So the VAD removes audio without speech.
-        # Text can repeat after speech too. Then it tries again with the next temperature.
+    def _run_library(self, samples, temperature) -> dict:
+        """Returns the result in the form of openai-whisper."""
         segments, info = self.audio_model.transcribe(
-            audio, language=None if self.lang == 'auto' else self.lang, beam_size=1,
-            vad_filter=True, temperature=(0, 0.6, 0.9))
-        segments = [{'id': index, 'start': segment.start, 'end': segment.end, 'text': segment.text}
+            samples, language=None if self.lang == 'auto' else self.lang, beam_size=1, temperature=temperature)
+        segments = [{'id': index, 'start': segment.start, 'end': segment.end, 'text': segment.text,
+                     'compression_ratio': segment.compression_ratio, 'no_speech_prob': segment.no_speech_prob}
                     for index, segment in enumerate(segments)]
         return {'text': ''.join(segment['text'] for segment in segments), 'segments': segments,
                 'language': info.language}

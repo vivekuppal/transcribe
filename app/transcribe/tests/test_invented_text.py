@@ -1,0 +1,126 @@
+"""Tests that Whisper does not invent text for noise, and that no speech is lost because of it."""
+
+import contextlib
+import importlib.util
+import os
+import unittest
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+import numpy as np
+
+from sdk import transcriber_models as tm
+
+RATE = 16000
+ENGLISH_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "..", "tests", "english.wav")
+REPEATED = 10.2         # compression ratio of one sentence 14 times
+
+
+def segment(text, start=0.0, end=2.0, ratio=1.0, no_speech=0.1):
+    return {"id": 0, "text": text, "start": start, "end": end, "compression_ratio": ratio, "no_speech_prob": no_speech}
+
+
+def noises(seconds):
+    """Different kinds of noise with the same volume."""
+    random = np.random.default_rng(1)
+    count = int(seconds * RATE)
+    times = np.arange(count) / RATE
+    white = random.standard_normal(count)
+    frequencies = np.maximum(np.fft.rfftfreq(count, 1 / RATE), 1)
+    clicks = white * 0.02
+    for start in range(1000, count - 500, 4000):
+        clicks[start:start + 500] += random.standard_normal(500) * np.exp(-np.arange(500) / 60)
+    kinds = {
+        "white": white,
+        "pink": np.fft.irfft(np.fft.rfft(white) / frequencies ** 0.5, count),
+        "brown": np.fft.irfft(np.fft.rfft(white) / frequencies, count),
+        "hum": np.sin(2 * np.pi * 50 * times) + np.sin(2 * np.pi * 150 * times) / 3,
+        "clicks": clicks,
+    }
+    return {name: (samples / samples.std() * 0.04).astype(np.float32) for name, samples in kinds.items()}
+
+
+class TestInventedText(unittest.TestCase):
+    def engines(self, segments):
+        """Both local engines, with a library that returns these segments."""
+        whisper = tm.WhisperSTTModel.__new__(tm.WhisperSTTModel)
+        whisper.lang, whisper.audio_model = "en", MagicMock()
+        whisper.audio_model.transcribe.return_value = {
+            "text": "".join(item["text"] for item in segments), "segments": segments, "language": "en"}
+        faster = tm.FasterWhisperSTTModel.__new__(tm.FasterWhisperSTTModel)
+        faster.lang, faster.device, faster.audio_model = "en", "cpu", MagicMock()
+        faster.audio_model.transcribe.side_effect = lambda *_, **__: (
+            iter([SimpleNamespace(**item) for item in segments]), SimpleNamespace(language="en"))
+        return whisper, faster
+
+    def check(self, speech, segments, expected):
+        for model in self.engines(segments):
+            with self.subTest(provider=model.provider), patch.object(tm, "find_speech", return_value=speech):
+                result = model.normalize_response(model.transcribe_pcm(bytes(3200)))
+                self.assertEqual(result.text, expected)
+                self.assertEqual("".join(item.text for item in result.segments).replace(" ", ""), expected.replace(" ", ""))
+
+    def test_repeated_text_without_speech_is_dropped(self):
+        self.check([], [segment(" A little bit more.", ratio=REPEATED), segment(" A little bit more.", ratio=REPEATED)], "")
+
+    def test_limits_without_speech(self):
+        for ratio, no_speech, is_kept in ((1.0, 0.79, True), (1.0, 0.8, True), (1.0, 0.81, False),
+                                          (2.39, 0.1, True), (2.4, 0.1, True), (2.41, 0.1, False)):
+            with self.subTest(ratio=ratio, no_speech=no_speech):
+                self.check([], [segment(" Yes.", ratio=ratio, no_speech=no_speech)], "Yes." if is_kept else "")
+
+    def test_short_quiet_word_that_the_detection_misses_is_kept(self):
+        self.check([], [segment(" No.", ratio=0.27, no_speech=0.71)], "No.")
+
+    def test_text_at_the_time_of_speech_is_kept_whatever_whisper_says(self):
+        self.check([(0.5, 1.0)], [segment(" No no no.", ratio=REPEATED, no_speech=0.99)], "No no no.")
+
+    def test_only_the_text_of_the_noise_is_dropped(self):
+        self.check([(5.0, 7.0)], [segment(" Invented.", 0, 5, no_speech=0.9), segment(" Hello.", 5, 7, no_speech=0.9),
+                                  segment(" Invented.", 7, 9, no_speech=0.9)], "Hello.")
+
+    def test_nothing_is_dropped_if_speech_is_not_known(self):
+        self.check(None, [segment(" Hello.", ratio=REPEATED, no_speech=0.99)], "Hello.")
+        with patch.object(tm.importlib.util, "find_spec", return_value=None):
+            self.assertIsNone(tm.find_speech(np.zeros(RATE, np.float32)))
+
+    def test_it_only_tries_again_when_somebody_speaks(self):
+        for speech, temperature in (([(0, 1)], (0, 0.6, 0.9)), (None, (0, 0.6, 0.9)), ([], 0)):
+            for model in self.engines([]):
+                with self.subTest(provider=model.provider, speech=speech), \
+                        patch.object(tm, "find_speech", return_value=speech):
+                    model.transcribe_pcm(bytes(3200))
+                    self.assertEqual(model.audio_model.transcribe.call_args.kwargs["temperature"], temperature)
+
+
+@unittest.skipIf(importlib.util.find_spec("faster_whisper") is None, "faster-whisper is not installed")
+class TestFindSpeech(unittest.TestCase):
+    """With the real detection. It is a part of the package and needs no download."""
+
+    @classmethod
+    def setUpClass(cls):
+        from faster_whisper import decode_audio     # pylint: disable=import-outside-toplevel
+        with contextlib.suppress(OSError):
+            cls.speech = decode_audio(ENGLISH_FILE)
+
+    def test_noise_and_silence_are_not_speech(self):
+        for seconds in (1, 6):
+            for name, samples in {**noises(seconds), "silence": np.zeros(seconds * RATE, np.float32)}.items():
+                with self.subTest(name, seconds=seconds):
+                    self.assertEqual(tm.find_speech(samples), [])
+
+    def test_speech_is_found_at_different_volumes(self):
+        for volume in (1, 0.1, 0.01):
+            with self.subTest(volume=volume):
+                self.assertTrue(tm.find_speech(self.speech * np.float32(volume)))
+
+    def test_speech_is_found_between_noise(self):
+        noise = noises(4)["pink"] * np.float32(0.2)
+        (start, *_), *_ = found = tm.find_speech(np.concatenate([noise, self.speech, noise]))
+        end = found[-1][1]
+        self.assertGreater(start, 3)
+        self.assertLess(end, 4 + self.speech.size / RATE + 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
