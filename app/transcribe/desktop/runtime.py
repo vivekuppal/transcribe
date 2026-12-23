@@ -137,9 +137,10 @@ def shutdown(runtime):
     """Activities to be performed right before application shutdown."""
     if runtime.transcriber is not None:
         runtime.transcriber.stop()
-    for recorder in (runtime.user_audio_recorder, runtime.speaker_audio_recorder):
-        if recorder is not None and recorder.stop_record_func is not None:
-            recorder.stop_record_func(wait_for_stop=True)
+    for wait_for_stop in (False, True):     # all of them stop at the same time
+        for recorder in (runtime.user_audio_recorder, runtime.speaker_audio_recorder):
+            if recorder is not None and recorder.stop_record_func is not None:
+                recorder.stop_record_func(wait_for_stop=wait_for_stop)
     runtime.user_audio_recorder.write_wav_data_to_file()
     runtime.speaker_audio_recorder.write_wav_data_to_file()
     AppDB().shutdown_app()
