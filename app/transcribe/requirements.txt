@@ -1,19 +1,18 @@
-numpy==1.26.4; python_version < "3.13"
-numpy==2.1.3; python_version >= "3.13"
+numpy==2.4.6; python_version < "3.12"
+numpy==2.5.5; python_version >= "3.12"
 openai-whisper==20250625
 # The default engine. Its voice activity detection is used for -stt whisper too.
 faster-whisper==1.2.1
 ctranslate2>=4.5,<5  # Needs the same CUDA libraries as the PyTorch build of setup.bat
 av<19  # faster-whisper 1.2.1 cannot read audio files with version 19
-huggingface-hub<1  # Version 2 needs a version of click that gtts does not accept
-Wave==0.0.2
+huggingface-hub<1  # Later versions need a version of click that gtts does not accept
 standard-aifc==3.13.0; python_version >= "3.13"
-audioop-lts==0.2.2; python_version >= "3.13"
-openai==1.109.1  # Latest 1.x release; retains the current client API
+audioop-lts==0.3.1; python_version >= "3.13"
+openai==3.76.1
 websocket-client>=1.8,<2  # OpenAI Realtime WebSocket transport
-customtkinter==5.2.2
+customtkinter==6.0.0
 tkinter-tooltip  # Needed to show tooltips for ctk components
-PyAudioWPatch==0.2.12.8
+PyAudioWPatch==0.2.12.9
 pyperclip
 PyYAML
 soundfile
@@ -24,9 +23,9 @@ playsound==1.2.2
 deepgram-sdk==3.2.5
 # PyTorch is installed separately by setup.bat so its package index is not
 # used to resolve unrelated dependencies from this file.
-bandit==1.7.8
-SqlAlchemy==2.0.31
-setuptools
+bandit==1.9.4
+SqlAlchemy==2.1.10
+setuptools>=78.1.1,<82  # PyTorch 2.11 does not accept later versions
 appdirs
-pillow==12.2.0
-wordcloud==1.9.4
+pillow==13.0.0
+wordcloud==1.9.6
