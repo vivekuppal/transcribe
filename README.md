@@ -160,6 +160,8 @@ Application performs best with GPU support.
 
 `setup.bat` detects an NVIDIA GPU and installs a PyTorch build that can use it. You need a recent NVIDIA driver. You do not need to install the CUDA libraries.
 
+Without an NVIDIA GPU, `setup.bat` installs a PyTorch build without CUDA libraries. The whisper.cpp program in the `bin` folder (`python main.py -stt whisper.cpp`) does not start without them. To use it on such a computer, install CUDA 12 from https://developer.nvidia.com/cuda-downloads. Other major versions do not have the files that it needs.
+
 With local Whisper, the application prints `Whisper using GPU: True` when it starts. If it prints `False` on a computer with an NVIDIA GPU, the next line tells what to do.
 
 ## 🆕 Getting Started 🥇

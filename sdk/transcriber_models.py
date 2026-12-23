@@ -1,5 +1,6 @@
 import sys
 import os
+import contextlib
 import datetime
 import json
 import re
@@ -11,6 +12,7 @@ from abc import abstractmethod
 import openai
 import whisper
 import torch
+from whisper.tokenizer import TO_LANGUAGE_CODE
 from deepgram import (DeepgramClient, FileSource, PrerecordedOptions)
 from sdk import audio_format, nvidia_gpu
 from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
@@ -86,7 +88,8 @@ class STTModelInterface:
         audio from memory override it.
         """
         # The folder also collects files an engine writes next to its input.
-        with tempfile.TemporaryDirectory() as folder:
+        # A file that is still in use must not cost the transcription.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             wav_file_path = os.path.join(folder, "audio.wav")
             audio_format.write_wav(wav_file_path, pcm)
             return self.get_transcription(wav_file_path)
@@ -534,8 +537,11 @@ class WhisperCPPSTTModel(STTModelInterface):
     It primarily deals with interacting with the whisper CPP API model.
     This model works best when used with GPU
     """
+    DLL_NOT_FOUND = 0xC0000135      # exit code of a program on Windows
+    last_error = None
+
     def __init__(self, stt_model_config: dict):
-        self.lang = stt_model_config['audio_lang']
+        self.set_lang(stt_model_config['audio_lang'])
         model = stt_model_config['local_transcripton_model_file']
         self.model_filename = MODELS_DIR + model + ".bin"
         self.model = model
@@ -550,48 +556,50 @@ class WhisperCPPSTTModel(STTModelInterface):
         self.model = 'base'
 
     def set_lang(self, lang: str):
-        """Set STT Language"""
-        self.lang = lang
+        """Set STT Language. The program does not know names with capital letters, such as the
+        default English, so it always gets the code."""
+        lang = lang.lower()
+        # The language menu has the old code of Hebrew.
+        self.lang = {'iw': 'he', **TO_LANGUAGE_CODE}.get(lang, lang)
 
     def get_transcription(self, wav_file_path: str):
         """Get text using STT
         """
-        mod_file_path = wav_file_path
+        # The second path is used in case of binary.
+        program = "../../bin/main.exe" if os.path.isfile("../../bin/main.exe") else "./bin/main.exe"
+        log_file = f"{utilities.get_data_path(app_name='Transcribe')}/logs/whisper.cpp.txt"
+        # The program needs CUDA libraries. PyTorch has them if it was installed with GPU support.
+        environment = {**os.environ,
+                       'PATH': os.pathsep.join([os.environ.get('PATH', ''),
+                                                os.path.join(os.path.dirname(torch.__file__), 'lib')])}
+        json_file_path = wav_file_path + ".json"        # written by the program
         try:
-            log_file = f"{utilities.get_data_path(app_name='Transcribe')}/logs/whisper.cpp.txt"
-            # main.exe <filename> -oj
-            if os.path.isfile("../../bin/main.exe"):
-                subprocess.call(["../../bin/main.exe", mod_file_path, '-oj', '-m',
-                                 self.model_filename, '-l', self.lang],
-                                stdout=open(file=log_file, mode='a', encoding='utf-8'),
-                                stderr=subprocess.STDOUT)
-            else:
-                # This path is used in case of binary.
-                subprocess.call(["./bin/main.exe", mod_file_path, '-oj', '-m', self.model_filename,
-                                 '-l', self.lang],
-                                stdout=open(file=log_file, mode='a', encoding='utf-8'),
-                                stderr=subprocess.STDOUT)
-        except Exception as ex:
-            print(f'ERROR: converting wav file {wav_file_path} to text using whisper.cpp.')
-            print('Ensure that the file ../../bin/main.exe exists.')
-            print(ex)
-
-        try:
-            # Output is produced in json file wav_file_path.json
-            json_file_path = mod_file_path+".json"
+            with open(log_file, mode='a', encoding='utf-8') as log:
+                exit_code = subprocess.call([program, wav_file_path, '-oj', '-m', self.model_filename,
+                                             '-l', self.lang],
+                                            stdout=log, stderr=subprocess.STDOUT, env=environment)
+            if exit_code == self.DLL_NOT_FOUND:
+                self._report('whisper.cpp cannot start, because a required DLL is missing. It normally needs '
+                             'the CUDA 12 libraries. See "Best Performance with GPU" in README.md.')
+                return None
+            if not os.path.exists(json_file_path):
+                self._report(f'whisper.cpp did not produce a result (exit code {exit_code}). See {log_file}')
+                return None
             with open(json_file_path, mode="r", encoding='utf-8') as text_file:
                 response = json.loads(text_file.read())
-                return response
-        except Exception as exception:
-            print(f'Error reading json file: {json_file_path}')
-            print(exception)
-
-        if os.path.exists(json_file_path):
+        except (OSError, ValueError) as exception:
+            self._report(f'Could not run whisper.cpp ({program}): {exception}')
+            return None
+        with contextlib.suppress(OSError):
             os.unlink(json_file_path)
-        if mod_file_path != wav_file_path and os.path.exists(mod_file_path):
-            os.unlink(mod_file_path)
+        self.last_error = None
+        return response
 
-        return None
+    def _report(self, error: str):
+        """Print an error once, not for each piece of audio."""
+        if error != self.last_error:
+            print(f'[ERROR] {error}')
+        self.last_error = error
 
     def process_response(self, response) -> str:
         # response is of type PrerecordedTranscriptionResponse
@@ -605,17 +613,13 @@ class WhisperCPPSTTModel(STTModelInterface):
         return text
 
     def get_sentences(self, wav_file_path: str):
-        """Not Implemented
+        """Get transcription from the provided audio file as individual sentences
         """
-        transcript = ''
         response = self.get_transcription(wav_file_path=wav_file_path)
-        for segment in response["transcription"]:
-            if segment["text"].strip() == '[BLANK_AUDIO]':
-                continue
-            transcript += segment["text"]
-        return transcript
-
-        # raise Exception('Method not implemnted')  # pylint: disable=W0719
+        if response is None:
+            return None
+        return [segment["text"] for segment in response["transcription"]
+                if segment["text"].strip() != '[BLANK_AUDIO]']
 
     def normalize_response(
         self,
