@@ -44,6 +44,9 @@ class DesktopCommandBinder:
         ui.editmenu.add_command(label="Disable Speaker", command=ui.enable_disable_speaker)
         ui.editmenu.add_command(label="Disable Microphone", command=ui.enable_disable_microphone)
 
+        ui.viewmenu.add_command(label="Hide Transcript", accelerator="F9", command=ui.show_hide_transcript)
+        ui.bind("<F9>", lambda event: ui.show_hide_transcript())
+
         ui.helpmenu.add_command(label="Github Repo", command=ui.open_github)
         ui.helpmenu.add_command(label="Star the Github repo", command=ui.open_github)
         ui.helpmenu.add_command(label="Report an Issue", command=ui.open_support)

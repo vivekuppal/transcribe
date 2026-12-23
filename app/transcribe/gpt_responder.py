@@ -44,6 +44,7 @@ class GPTResponder:
         logger.info(GPTResponder.__name__)
         # This var is used by UI to populate the response textbox
         self.response = prompts.INITIAL_RESPONSE
+        self.response_number = 0        # of the response that self.response belongs to
         self.llm_response_interval = config['General']['llm_response_interval']
         self.conversation = convo
         self.config = config
@@ -161,10 +162,11 @@ class GPTResponder:
                 chunk_message = chunk.choices[0].delta  # extract the message
                 if chunk_message.content:
                     message_text = chunk_message.content
+                    is_new = collected_messages == ""
                     collected_messages += message_text
                     self._update_conversation(persona=constants.PERSONA_ASSISTANT,
                                               response=collected_messages,
-                                              update_previous=True)
+                                              update_previous=True, is_new=is_new)
             return collected_messages
 
     def _insert_response_in_db(self, last_convo_id: int, response: str):
@@ -317,7 +319,7 @@ class GPTResponder:
                 # by subsequent updates from the streaming response
                 self._update_conversation(persona=constants.PERSONA_ASSISTANT,
                                           response="  ",
-                                          update_previous=False)
+                                          update_previous=False, is_new=True)
                 collected_messages = ""
                 for chunk in llm_response:
                     chunk_message = chunk.choices[0].delta  # extract the message
@@ -347,11 +349,13 @@ class GPTResponder:
             with open(file=self.response_file, mode="a", encoding='utf-8') as f:
                 f.write(f'{datetime.datetime.now()} - {text}\n')
 
-    def _update_conversation(self, response, persona, update_previous=False):
-        """Update the internaal conversation state"""
+    def _update_conversation(self, response, persona, update_previous=False, is_new=False):
+        """Update the internal conversation state. is_new: this is the first part of a response."""
         logger.info(GPTResponder._update_conversation.__name__)
         if response != '':
             self.response = response
+            if is_new:      # after the text, so the number is never ahead of it
+                self.response_number += 1
             self.conversation.update_conversation(persona=persona,
                                                   text=response,
                                                   time_spoken=datetime.datetime.utcnow(),
