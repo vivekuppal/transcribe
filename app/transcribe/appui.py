@@ -74,9 +74,9 @@ class AppUI(ctk.CTk):
         """Schedule transcript row replacement on the UI thread."""
         return self.display_manager.queue_update_last_row(speaker, input_text)
 
-    def queue_add_transcript_line(self, input_text: str):
+    def queue_add_transcript_line(self, speaker: str, input_text: str):
         """Schedule transcript insertion on the UI thread."""
-        return self.display_manager.queue_add_transcript_line(input_text)
+        return self.display_manager.queue_add_transcript_line(speaker, input_text)
 
     def write_response_text(self, response_string: str):
         """Render a response string into the response textbox."""
@@ -106,8 +106,9 @@ class AppUI(ctk.CTk):
     def clear_transcript(self):
         """Clear transcript from all places where it exists.
         """
-        self.transcript_text.clear_all_text()
+        # In this order, so that rows added until now are skipped if they are still queued.
         self.global_vars.transcriber.clear_transcriber_context(self.global_vars.audio_queue)
+        self.display_manager.clear_transcript()
 
     def create_ui_components(self, config: dict):
         """Create all UI components."""

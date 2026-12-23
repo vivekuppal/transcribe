@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import datetime
 import tkinter as tk
 from io import BytesIO
 
@@ -18,7 +17,7 @@ class DesktopDisplayManager:
         self.ui = None
         self.ui_font_size = ui_font_size
         self.popup_window = None
-        self.last_transcript_ui_update_time: datetime.datetime | None = None
+        self._clear_count = 0       # how often the transcript was cleared
 
     def bind_ui(self, ui):
         """Attach the active UI instance."""
@@ -26,7 +25,14 @@ class DesktopDisplayManager:
 
     def update_initial_transcripts(self, runtime):
         """Populate the initial transcript and start polling the response view."""
-        self.update_transcript_ui(runtime.transcriber, self.ui.transcript_text, runtime)
+        rows = runtime.convo.set_handlers(
+            self.queue_update_last_row,
+            self.queue_add_transcript_line,
+            partial=self.queue_upsert_partial_row,
+            finalize_partial=self.queue_finalize_partial_row,
+        )
+        for speaker, text in rows:
+            self.ui.transcript_text.add_keyed_row(speaker, text)
         self.update_response_ui(
             runtime.responder,
             self.ui.response_textbox,
@@ -34,44 +40,52 @@ class DesktopDisplayManager:
             self.ui.update_interval_slider,
             runtime,
         )
-        runtime.convo.set_handlers(
-            self.queue_update_last_row,
-            self.queue_add_transcript_line,
-            partial=self.queue_upsert_partial_row,
-            finalize_partial=self.queue_finalize_partial_row,
-        )
 
     def update_last_row(self, speaker: str, input_text: str):
-        """Replace the latest transcript row for a speaker."""
-        self.ui.transcript_text.delete_row_starting_with(start_text=speaker)
-        self.ui.transcript_text.replace_multiple_newlines()
-        self.ui.transcript_text.add_text_to_bottom("\n")
-        self.ui.transcript_text.add_text_to_bottom(input_text)
-        self.ui.transcript_text.scroll_to_bottom()
+        """Replace the latest transcript row for a speaker, without moving it."""
+        self.ui.transcript_text.upsert_keyed_row(speaker, input_text)
+
+    def clear_transcript(self):
+        """Clear the transcript, including rows that are still queued."""
+        self._clear_count += 1
+        self.ui.transcript_text.clear_all_text()
+
+    def _enqueue_row_action(self, action, *args):
+        """Queue a change of the transcript, which is skipped if the transcript is cleared before it runs."""
+        self.ui.enqueue_ui_action(self._run_unless_cleared, self._clear_count, action, *args)
+
+    def _run_unless_cleared(self, clear_count: int, action, *args):
+        if clear_count == self._clear_count:
+            action(*args)
 
     def queue_update_last_row(self, speaker: str, input_text: str):
         """Queue transcript row replacement on the Tk thread."""
-        self.ui.enqueue_ui_action(self.update_last_row, speaker, input_text)
+        self._enqueue_row_action(self.update_last_row, speaker, input_text)
 
-    def queue_add_transcript_line(self, input_text: str):
+    def queue_add_transcript_line(self, speaker: str, input_text: str):
         """Queue transcript insertion on the Tk thread."""
-        self.ui.enqueue_ui_action(self.ui.transcript_text.add_text_to_bottom, input_text)
+        self._enqueue_row_action(self.ui.transcript_text.add_keyed_row, speaker, input_text)
 
     def queue_upsert_partial_row(self, item_id: str, input_text: str):
         """Queue insertion or replacement of one provider-addressed partial row."""
-        self.ui.enqueue_ui_action(self.ui.transcript_text.upsert_keyed_row, item_id, input_text)
+        self._enqueue_row_action(self.ui.transcript_text.upsert_keyed_row, item_id, input_text)
 
     def queue_finalize_partial_row(self, item_id: str, input_text: str):
         """Queue replacement of a provider partial with its durable final text."""
-        self.ui.enqueue_ui_action(self.ui.transcript_text.finalize_keyed_row, item_id, input_text)
+        self._enqueue_row_action(self.ui.transcript_text.finalize_keyed_row, item_id, input_text)
 
     def write_response_text(self, response_string: str):
         """Render a response string into the response textbox."""
-        self.ui.response_textbox.configure(state="normal")
-        if response_string:
-            self.write_in_textbox(self.ui.response_textbox, response_string)
-        self.ui.response_textbox.configure(state="disabled")
-        self.ui.response_textbox.see("end")
+        self._show_response(self.ui.response_textbox, response_string)
+
+    def _show_response(self, textbox, response: str | None):
+        """Draw a response, unless the textbox already has it. So the user can scroll and select text in it."""
+        if not response or textbox.get("0.0", "end-1c") == response:
+            return
+        textbox.configure(state="normal")
+        self.write_in_textbox(textbox, response)
+        textbox.configure(state="disabled")
+        textbox.see("end")
 
     def close_popup(self):
         """Close the active popup, if present."""
@@ -174,11 +188,7 @@ class DesktopDisplayManager:
 
         def save_edit():
             new_text = edit_text.get("1.0", tk.END).strip()
-            text_widget = self.ui.transcript_text.text_widget
-            text_widget.configure(state="normal")
-            text_widget.delete(current_line, f"{current_line} lineend")
-            text_widget.insert(current_line, f"{speaker}: {new_text}")
-            text_widget.configure(state="disabled")
+            self.ui.transcript_text.replace_line(current_line, f"{speaker}: {new_text}")
 
             convo_id = runtime.convo.get_convo_id(persona=speaker, input_text=speaker_text)
             runtime.convo.update_conversation_by_id(persona=speaker, convo_id=convo_id, text=new_text)
@@ -191,21 +201,6 @@ class DesktopDisplayManager:
             pady=10,
         )
 
-    def update_transcript_ui(self, transcriber, textbox, runtime):
-        """Refresh the transcript textbox if conversation state changed."""
-        if (
-            self.last_transcript_ui_update_time is None
-            or self.last_transcript_ui_update_time < runtime.convo.last_update
-        ):
-            transcript_strings = transcriber.get_transcript()
-            if isinstance(transcript_strings, list):
-                for line in transcript_strings:
-                    textbox.add_text_to_bottom(line)
-            else:
-                textbox.add_text_to_bottom(transcript_strings)
-            textbox.scroll_to_bottom()
-            self.last_transcript_ui_update_time = datetime.datetime.utcnow()
-
     def update_response_ui(self, responder, textbox, update_interval_slider_label, update_interval_slider, runtime):
         """Refresh the response textbox and reschedule polling."""
         response = None
@@ -216,11 +211,7 @@ class DesktopDisplayManager:
         if runtime.previous_response is not None:
             response = runtime.previous_response
 
-        if response:
-            textbox.configure(state="normal")
-            self.write_in_textbox(textbox, response)
-            textbox.configure(state="disabled")
-            textbox.see("end")
+        self._show_response(textbox, response)
 
         update_interval = int(update_interval_slider.get())
         responder.update_response_interval(update_interval)

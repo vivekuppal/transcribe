@@ -60,6 +60,18 @@ class TestConversation(unittest.TestCase):
         self.assertEqual(self.convo.get_conversation([constants.PERSONA_ASSISTANT]), "assistant: [One two three]\n\n")
         self.assertEqual(self.shown, [])
 
+    def test_rows_are_either_returned_or_sent_to_the_handlers(self):
+        self.say("Speaker", "one\ntwo")
+        self.say("You", "yes")
+        shown = []
+        rows = self.convo.set_handlers(lambda *args: shown.append(args), lambda *args: shown.append(args))
+        self.say("Speaker", "one two", update_previous=True)
+        self.say("Speaker", "three")
+
+        self.assertEqual(rows, [("You", "You: [Hello]\n"), ("Speaker", "Speaker: [one\ntwo]\n"),
+                                ("You", "You: [yes]\n")])
+        self.assertEqual(shown, [("Speaker", "Speaker: [one two]\n"), ("Speaker", "Speaker: [three]\n")])
+
     def test_transcript_update_is_one_statement(self):
         self.say("Speaker", "one")
         self.say("Speaker", "one two", update_previous=True)
@@ -67,7 +79,8 @@ class TestConversation(unittest.TestCase):
 
         self.assertEqual(self.statements, ["INSERT", "UPDATE", "UPDATE"])
         self.assertEqual(self.stored(), [("Speaker", "one two three")])
-        self.assertEqual(self.shown[-1], ("update", "Speaker", "Speaker: [one two three]\n"))
+        self.assertEqual(self.shown, [(kind, "Speaker", f"Speaker: [{words}]\n") for kind, words in (
+            ("insert", "one"), ("update", "one two"), ("update", "one two three"))])
 
     def test_update_changes_the_latest_row_of_the_same_person(self):
         self.say("Speaker", "first")

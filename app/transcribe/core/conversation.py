@@ -38,13 +38,20 @@ class Conversation:
         self._lock = threading.RLock()
         self.initialize_conversation()
 
-    def set_handlers(self, update, insert, partial=None, finalize_partial=None):
-        """Set callback handlers for update and insert events."""
+    def set_handlers(self, update, insert, partial=None, finalize_partial=None) -> list[tuple[str, str]]:
+        """Set callback handlers for update and insert events.
+
+        Returns the persona and text of the transcript rows until now. The handlers get every later
+        change, so no row is missed or shown twice."""
         with self._lock:
             self.update_handler = update
             self.insert_handler = insert
             self.partial_handler = partial
             self.finalize_partial_handler = finalize_partial
+            rows = merge(*([(time_spoken, persona, text) for text, time_spoken, _ in self.transcript_data[persona]]
+                           for persona in (constants.PERSONA_YOU, constants.PERSONA_SPEAKER)),
+                         key=lambda row: row[0])
+            return [(persona, text.removesuffix("\n")) for _, persona, text in rows]
 
     def initialize_conversation(self):
         """Populate the initial system prompt and seed conversation."""
@@ -154,7 +161,7 @@ class Conversation:
                         callback_args = (persona, ui_text)
                     elif self.insert_handler is not None:
                         callback = self.insert_handler
-                        callback_args = (ui_text,)
+                        callback_args = (persona, ui_text)
 
             transcript.append((convo_text, time_spoken, convo_id))
             self.last_update = datetime.datetime.utcnow()
@@ -179,10 +186,8 @@ class Conversation:
         ui_text = f"{persona}: [{text}]\n"
         if partial_id:
             callback(partial_id, ui_text)
-        elif update_previous:
-            callback(persona, ui_text)
         else:
-            callback(ui_text)
+            callback(persona, ui_text)
         return True
 
     def get_convo_id(self, persona: str, input_text: str):
