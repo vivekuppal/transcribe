@@ -74,6 +74,16 @@ def create_stt_model(name: str, config: dict, api: bool):
             stt_model_config=stt_model_config,
         )
 
+    if name.lower() == "faster-whisper":
+        stt_model_config = {
+            "local_transcripton_model_file": config["OpenAI"]["local_transcripton_model_file"],
+            "audio_lang": get_language_code(config["OpenAI"]["audio_lang"]),
+        }
+        return model_factory.get_stt_model_instance(
+            stt_model=tm.STTEnum.FASTER_WHISPER,
+            stt_model_config=stt_model_config,
+        )
+
     if name.lower() == "whisper" and not api:
         stt_model_config = {
             "api_key": config["OpenAI"]["api_key"],

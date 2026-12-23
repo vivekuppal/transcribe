@@ -114,6 +114,8 @@ General:
 # This is equivalent to -ds (disable_speaker) argument on command line
 # Command line argument takes precedence over value specified in parameters.yaml
   disable_speaker: False
+# Possible values are whisper, faster-whisper, whisper.cpp, deepgram, sensevoice, openai-realtime
+# faster-whisper has the same models as whisper and needs less time, most of all without a GPU.
   stt: whisper
   continuous_response: True
   # Shortest time in seconds between two requests to the LLM for a response. A response is requested
