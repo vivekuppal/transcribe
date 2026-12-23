@@ -11,6 +11,7 @@ from abc import abstractmethod
 import openai
 import whisper
 import torch
+from whisper.tokenizer import TO_LANGUAGE_CODE
 from deepgram import (DeepgramClient, FileSource, PrerecordedOptions)
 from sdk import audio_format, nvidia_gpu
 from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
@@ -526,7 +527,7 @@ class WhisperCPPSTTModel(STTModelInterface):
     last_error = None
 
     def __init__(self, stt_model_config: dict):
-        self.lang = stt_model_config['audio_lang']
+        self.set_lang(stt_model_config['audio_lang'])
         model = stt_model_config['local_transcripton_model_file']
         self.model_filename = MODELS_DIR + model + ".bin"
         self.model = model
@@ -541,8 +542,11 @@ class WhisperCPPSTTModel(STTModelInterface):
         self.model = 'base'
 
     def set_lang(self, lang: str):
-        """Set STT Language"""
-        self.lang = lang
+        """Set STT Language. The program does not know names with capital letters, such as the
+        default English, so it always gets the code."""
+        lang = lang.lower()
+        # The language menu has the old code of Hebrew.
+        self.lang = {'iw': 'he', **TO_LANGUAGE_CODE}.get(lang, lang)
 
     def get_transcription(self, wav_file_path: str):
         """Get text using STT

@@ -29,6 +29,7 @@ class TestWhisperCpp(unittest.TestCase):
         """Transcribe with a program that ends like this. Returns the response and what was printed."""
         def call(command, env, **_):
             self.path = env["PATH"]
+            self.language = command[command.index("-l") + 1]
             if error:
                 raise error
             if result is not None:
@@ -43,6 +44,14 @@ class TestWhisperCpp(unittest.TestCase):
 
     def test_result(self):
         self.assertEqual(self.transcribe(result=json.dumps(RESULT)), (RESULT, ""))
+
+    def test_program_gets_the_code_of_the_language(self):
+        for language, code in (("English", "en"), ("french", "fr"), ("de", "de"), ("hebrew", "he"), ("iw", "he"),
+                               ("auto", "auto")):
+            with self.subTest(language=language):
+                self.model.set_lang(language)
+                self.transcribe(result=json.dumps(RESULT))
+                self.assertEqual(self.language, code)
 
     def test_cuda_libraries_of_pytorch_are_found_after_installed_ones(self):
         with patch.dict(os.environ, {"PATH": "installed"}):
