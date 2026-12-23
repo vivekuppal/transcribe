@@ -98,6 +98,23 @@ class TestGPTResponderRequestSettings(unittest.TestCase):
             reasoning_effort="low",
         )
 
+    def test_response_number_tells_a_new_response_from_the_next_part(self):
+        def chunks(*parts):
+            return [SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=part))]) for part in parts]
+
+        create = MagicMock(side_effect=[chunks(None, "Use ", "option A"), chunks("Use ", "option A", " or B")])
+        self.responder.llm_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        self.responder.response_number = 0
+        self.responder.conversation = MagicMock()
+        shown = []
+        self.responder.conversation.update_conversation.side_effect = lambda **_: shown.append(
+            (self.responder.response_number, self.responder.response))
+        for _ in range(2):
+            self.responder._get_llm_response([], temperature=None, timeout=10)
+
+        self.assertEqual(shown, [(1, "Use "), (1, "Use option A"), (2, "Use "), (2, "Use option A"),
+                                 (2, "Use option A or B")])
+
 
 if __name__ == "__main__":
     unittest.main()
