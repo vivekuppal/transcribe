@@ -6,6 +6,7 @@ output
 dist/
 build/tools/
 build/work/
+bin/Release/
 uid.lock
 transcription.txt
 app/transcribe/models/ggml-base.bin
