@@ -12,6 +12,7 @@ from unittest.mock import patch
 import requests
 
 from app.transcribe import interactions
+from app.transcribe.cli import batch
 from app.transcribe.desktop import runtime as desktop_runtime
 from sdk import transcriber_models as tm
 from sdk.audio_recorder import BaseRecorder
@@ -55,10 +56,23 @@ class TestStartup(unittest.TestCase):
         with patch.object(interactions.requests, "get", side_effect=slow_get) as get:
             thread = interactions.params(None)      # returns while the request still waits
             self.assertTrue(thread.is_alive())
-            self.assertFalse(thread.daemon)
+            self.assertTrue(thread.daemon)      # does not delay the exit
             answer.set()
             thread.join(5)
         self.assertEqual(get.call_args.args, ("https://github.com/vivekuppal/transcribe",))
+
+    def test_only_short_commands_wait_for_the_request_and_not_for_long(self):
+        answer = threading.Event()
+        self.addCleanup(answer.set)
+        for is_command, request_seconds, waits in ((True, 0.3, 0.3), (True, 5, 0.6), (False, 5, 0)):
+            args = SimpleNamespace(list_devices=is_command, save_api_key=None, validate_api_key=None, transcribe=None)
+            with self.subTest(is_command=is_command, request_seconds=request_seconds), \
+                    patch.object(interactions, "_load_github_page", lambda: answer.wait(request_seconds)), \
+                    patch.object(batch.ar, "print_detailed_audio_info"), patch("builtins.print"), \
+                    patch.object(batch, "USAGE_SECONDS", 0.6):
+                started_at = time.monotonic()
+                self.assertEqual(batch.handle_batch_tasks(args, {}), is_command)
+                self.assertAlmostEqual(time.monotonic() - started_at, waits, delta=0.15)
 
     def test_failed_request_does_not_stop_the_start(self):
         for error in (requests.exceptions.ReadTimeout("slow"), requests.exceptions.ConnectionError("offline")):

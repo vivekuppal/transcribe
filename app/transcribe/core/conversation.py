@@ -184,14 +184,11 @@ class Conversation:
             callback = self.partial_handler if partial_id else (
                 self.update_handler if update_previous else self.insert_handler
             )
-        if callback is None:
-            return False
-        ui_text = f"{persona}: [{text}]\n"
-        if partial_id:
-            callback(partial_id, ui_text)
-        else:
-            callback(persona, ui_text)
-        return True
+            if callback is None:
+                return False
+            # Within the lock, as in update_conversation.
+            callback(partial_id or persona, f"{persona}: [{text}]\n")
+            return True
 
     def get_convo_id(self, persona: str, input_text: str):
         """Retrieve the persisted id for a conversation row."""

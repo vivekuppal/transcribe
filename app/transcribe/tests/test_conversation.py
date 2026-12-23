@@ -94,6 +94,21 @@ class TestConversation(unittest.TestCase):
         rows = "".join(row + "\n" for count, row in shown if count == self.convo.clear_count)
         self.assertEqual(rows, self.convo.get_conversation(["Speaker"]))
 
+    def test_clear_waits_until_a_partial_row_is_queued(self):
+        """Otherwise the window takes an old partial row for one from after the clear."""
+        counts = []
+        clear = threading.Thread(target=self.convo.clear_conversation_data)
+
+        def partial(*_):
+            clear.start()       # at the worst moment: the handler is chosen, but the row is not queued yet
+            clear.join(0.2)
+            counts.append(self.convo.clear_count)
+
+        self.convo.set_handlers(None, None, partial=partial)
+        self.assertTrue(self.convo.publish_partial("Speaker", "old", partial_id="1"))
+        clear.join(5)
+        self.assertEqual((counts, self.convo.clear_count), ([0], 1))
+
     def test_transcript_update_is_one_statement(self):
         self.say("Speaker", "one")
         self.say("Speaker", "one two", update_previous=True)

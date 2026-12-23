@@ -82,7 +82,7 @@ class TestOpenRecorder(unittest.TestCase):
     def test_default_microphone_replaces_a_chosen_one_that_is_gone(self):
         microphone, output = self.open(ar.MicRecorder, device_index=9)
         self.assertEqual(microphone.source.properties, {"sample_rate": 16000})
-        self.assertIn("Cannot use the device with index 9: Invalid device", output)
+        self.assertIn("Cannot use the device with index 9: OSError: Invalid device", output)
 
     def test_no_microphone(self):
         with patch.object(FakeSource, "works", False):
@@ -96,6 +96,13 @@ class TestOpenRecorder(unittest.TestCase):
         self.assertFalse(self.open(ar.SpeakerRecorder)[0].available)
         self.devices.clear()
         self.assertFalse(self.open(ar.SpeakerRecorder)[0].available)
+
+
+    def test_other_problems_are_not_reported_as_a_missing_device(self):
+        for error in (PermissionError("mic.wav is in use"), KeyError("General")):
+            with self.subTest(error=error), self.assertRaises(type(error)), \
+                    patch.object(ar.BaseRecorder, "_remove_existing_audio_files", side_effect=error):
+                self.open(ar.MicRecorder)
 
 
 class TestMissingRecorder(unittest.TestCase):
