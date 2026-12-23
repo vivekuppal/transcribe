@@ -61,8 +61,10 @@ class Config(Singleton.Singleton):
             print(f'Failed to load yaml file: {self._override_config_filename}.')
             print(f'Error: {err}')
             sys.exit(1)
-        except FileNotFoundError as err:
-            print(f'Failed to find yaml file: {self._override_config_filename}.')
+        except FileNotFoundError:
+            self._override_data = None      # There are no settings of the user yet.
+        except OSError as err:
+            print(f'Failed to read yaml file: {self._override_config_filename}.')
             print(f'Error: {err}')
             sys.exit(1)
 
@@ -112,6 +114,10 @@ class Config(Singleton.Singleton):
     def config_override_file(self) -> str:
         """Name of the yaml file used to override configuration"""
         return self._override_config_filename
+
+    @config_override_file.setter
+    def config_override_file(self, filename: str):
+        self._override_config_filename = filename
 
     @property
     def config_file(self) -> str:

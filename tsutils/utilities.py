@@ -289,6 +289,11 @@ def get_package_folder() -> str | None:
     return os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else None
 
 
+def get_data_folder(app_name) -> str:
+    """The data folder of the user, inside the Roaming profile. This does not create it."""
+    return user_data_dir(app_name, appauthor='viveku', roaming=True)
+
+
 def get_data_path(app_name, filename=''):
     """
     Get the full path to the data file in the user data directory.
@@ -301,7 +306,7 @@ def get_data_path(app_name, filename=''):
     Returns:
         str: The full path to the data file.
     """
-    data_dir = user_data_dir(app_name, appauthor='viveku', roaming=True)
+    data_dir = get_data_folder(app_name)
     if not os.path.exists(data_dir):
         os.makedirs(data_dir)
     return os.path.join(data_dir, filename)

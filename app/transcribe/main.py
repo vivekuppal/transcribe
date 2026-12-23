@@ -13,7 +13,7 @@ from tsutils import app_logging as al
 from .appui import AppUI
 from .cli.arguments import create_args, update_args_config
 from .cli.batch import handle_batch_tasks
-from .core.config import load_config
+from .core.config import load_config, move_settings
 from .core.state import create_app_runtime
 from .desktop import DesktopController
 from .desktop.runtime import (
@@ -29,7 +29,10 @@ def main():
     """
     args = create_args()
 
-    config = load_config().data
+    move_settings()
+    settings = load_config()
+    config = settings.data
+    print(f"[INFO] Your settings are in {settings.config_override_file}")
     runtime = create_app_runtime()
 
     update_args_config(args, config)
