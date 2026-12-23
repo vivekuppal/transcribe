@@ -151,7 +151,8 @@ def add_files(folder: Path, commit: str):
     (folder / "licenses").mkdir(exist_ok=True)
     shutil.copy2(ROOT / "src" / "transcribe" / "audio" / "speech_recognition" / "LICENSE.txt",
                  folder / "licenses" / "SpeechRecognition.txt")
-    shutil.copytree(ROOT / "bin", folder / "bin", dirs_exist_ok=True)
+    # The user can have a current whisper.cpp in bin/Release, which is large.
+    shutil.copytree(ROOT / "bin", folder / "bin", dirs_exist_ok=True, ignore=shutil.ignore_patterns("Release"))
 
 
 def check_contents(sizes: dict[str, int]):

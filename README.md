@@ -138,7 +138,18 @@ Application performs best with GPU support.
 
 With an RTX 50 series card, the default engine and whisper.cpp use the GPU, and `-stt whisper` and `-stt sensevoice` use the CPU. The last PyTorch version that supports both these cards and CUDA 12 has a known vulnerability, so `setup.bat` installs PyTorch without GPU support, and gets the CUDA libraries from NVIDIA.
 
-Without an NVIDIA GPU, `setup.bat` installs a PyTorch build without CUDA libraries. The whisper.cpp program in the `bin` folder (`python main.py -stt whisper.cpp`) does not start without them. To use it on such a computer, install CUDA 12 from https://developer.nvidia.com/cuda-downloads. Other major versions do not have the files that it needs.
+Without an NVIDIA GPU, `setup.bat` installs a PyTorch build without CUDA libraries. The whisper.cpp program in the `bin` folder (`python main.py -stt whisper.cpp`) does not start without them. On such a computer, use a current version of whisper.cpp.
+
+### Current version of whisper.cpp
+
+Transcribe has an old version of whisper.cpp, which loads the model again for each piece of audio. A current version loads it once, so the text comes sooner. It can also run without an NVIDIA GPU.
+
+1. Open the [releases of whisper.cpp](https://github.com/ggml-org/whisper.cpp/releases). The files are in the entries whose name starts with `b`, for example [b5907](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907), which we have tested.
+2. Download `whisper-bin-win-cuda-12.4.0-x64.zip` for an NVIDIA GPU (about 700 MB), or `whisper-bin-x64.zip` for any computer (9 MB).
+3. Unpack it into the `bin` folder of Transcribe. The program is `bin\Release\whisper-server.exe` then.
+4. Start `python main.py -stt whisper.cpp`. It prints `Using Whisper CPP for transcription, with its server`. The very first text with a GPU can take up to a minute.
+
+This works in the Windows packages too. To go back, delete the folder `bin\Release`.
 
 ### Local transcription engine
 

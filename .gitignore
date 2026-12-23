@@ -6,6 +6,7 @@ output
 dist/
 build/tools/
 build/work/
+bin/Release/
 uid.lock
 transcription.txt
 # Old files, from where the code was until version 1.0.0

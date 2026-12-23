@@ -2,6 +2,7 @@
 
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -101,6 +102,17 @@ class TestBuildScript(unittest.TestCase):
         self.assertEqual((self.folder / "override.yaml").read_bytes(), b"")
         self.assertEqual((self.folder / "parameters.yaml").read_bytes(), b"committed settings")
         git.assert_called_once_with("show", "HEAD:src/transcribe/config/parameters.yaml")
+
+    def test_whisper_cpp_of_the_user_is_not_in_the_package(self):
+        source = self.folder.parent / "bin"
+        (source / "Release").mkdir(parents=True)
+        for name in ("main.exe", "Release/whisper-server.exe"):
+            (source / name).touch()
+        copy = shutil.copytree
+        with patch.object(self.build, "git", return_value=b""), patch.object(
+                self.build.shutil, "copytree", side_effect=lambda _, *others, **options: copy(source, *others, **options)):
+            self.build.add_files(self.folder, "abc1234")
+        self.assertEqual([path.name for path in (self.folder / "bin").iterdir()], ["main.exe"])
 
     def test_package_has_the_licenses(self):
         with patch.object(self.build, "git", return_value=b""):
