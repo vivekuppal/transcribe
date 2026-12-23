@@ -10,7 +10,6 @@ from abc import abstractmethod
 # import pprint
 import wave
 import tempfile
-import pyaudiowpatch as pyaudio
 # from db import AppDB as appdb
 from . import constants, conversation
 from .live_transcription import (
@@ -19,7 +18,7 @@ from .live_transcription import (
     LiveTranscriptManager,
 )
 from .transcriber import TranscriberInterface
-import custom_speech_recognition as sr
+from sdk import audio_format
 from tsutils import app_logging as al
 from tsutils import duration
 
@@ -29,6 +28,7 @@ from tsutils import duration
 
 # pylint: disable=logging-fstring-interpolation
 PHRASE_TIMEOUT = 3.05
+BYTES_PER_SECOND = audio_format.SAMPLE_RATE * audio_format.SAMPLE_WIDTH * audio_format.CHANNELS
 logger = al.get_module_logger(al.TRANSCRIBER_LOGGER)
 # Attempt to prune after these number of segments in transcription
 WHISPER_SEGMENT_PRUNE_THRESHOLD = 6
@@ -40,9 +40,10 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
 
     def __init__(self, mic_source, speaker_source, model,
                  convo: conversation.Conversation,
-                 config: dict,
-                 audio_chunk_preprocessor=None):
+                 config: dict):
         logger.info(self.__class__.__name__)
+        # Recorders deliver 16 kHz mono audio whatever the format of the device is.
+        del mic_source, speaker_source
         # Transcript_data should be replaced with the conversation object.
         # We do not need to store transcription in 2 different places.
         # self.transcript_data = {"You": [], "Speaker": []}
@@ -52,7 +53,6 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
         # using separate mutex for each audio source
         self.mutex = threading.Lock()
         self.config = config
-        self.audio_chunk_preprocessor = audio_chunk_preprocessor
         general_config = self.config.get("General", {})
         self.live_transcript_manager = LiveTranscriptManager(config=config)
         self.live_transcription_window_seconds = float(
@@ -68,57 +68,23 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
         # Determines if transcription is enabled for the application. By default it is enabled.
         self.transcribe = True
         self.audio_sources_properties = {
-            "You": {
-                # int
-                "sample_rate": mic_source.SAMPLE_RATE,
-                # int
-                "sample_width": mic_source.SAMPLE_WIDTH,
-                # int
-                "channels": mic_source.channels,
-                "last_sample": bytes(),  # Raw bytes for wav format data
+            name: {
+                "last_sample": bytes(),  # 16 kHz mono 16-bit PCM
                 "buffer_start_seconds": 0.0,
                 # Timestamp (UTC) for when the last transcribed audio record was put in queue
                 "last_spoken": None,
                 # bool
                 "new_phrase": True,
-                # function pointer
-                "process_data_func": self.process_mic_data,
-                # mutex
-                "mutex": self.mutex
-            },
-            "Speaker": {
-                # int
-                "sample_rate": speaker_source.SAMPLE_RATE,
-                # int
-                "sample_width": speaker_source.SAMPLE_WIDTH,
-                # int
-                "channels": speaker_source.channels,
-                "last_sample": bytes(),  # Raw bytes for wav format data
-                "buffer_start_seconds": 0.0,
-                # Timestamp (UTC) for when the last transcribed audio record was put in queue
-                "last_spoken": None,
-                # bool
-                "new_phrase": True,
-                # function pointer
-                "process_data_func": self.process_speaker_data,
                 # mutex
                 "mutex": self.mutex
             }
+            for name in (constants.PERSONA_YOU, constants.PERSONA_SPEAKER)
         }
         self.conversation = convo
 
     def set_source_properties(self, mic_source=None, speaker_source=None):
-        """Resets the audio source properties stored in internal data structures.
-        """
-        if mic_source is not None:
-            self.audio_sources_properties['You']['sample_rate'] = mic_source.SAMPLE_RATE
-            self.audio_sources_properties['You']['sample_width'] = mic_source.SAMPLE_WIDTH
-            self.audio_sources_properties['You']['channels'] = mic_source.channels
-
-        if speaker_source is not None:
-            self.audio_sources_properties['Speaker']['sample_rate'] = speaker_source.SAMPLE_RATE
-            self.audio_sources_properties['Speaker']['sample_width'] = speaker_source.SAMPLE_WIDTH
-            self.audio_sources_properties['Speaker']['channels'] = speaker_source.channels
+        """Recorders deliver one audio format, so device properties are not needed here."""
+        del mic_source, speaker_source
 
     def set_source_enabled(self, source_name: str, enabled: bool):
         """File/window providers do not own source capture resources."""
@@ -154,8 +120,8 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
             try:
                 file_descritor, path = tempfile.mkstemp(suffix=".wav")
                 os.close(file_descritor)
-                source_info["process_data_func"](source_info["last_sample"], path)
                 if self.transcribe:
+                    audio_format.write_wav(path, source_info["last_sample"])
                     with duration.Duration('Transcription (Speech to Text)', screen=False):
                         logger.info(f'{datetime.datetime.now()} - Begin transcription')
                         response = self.stt_model.get_transcription(path)
@@ -242,24 +208,6 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
         in format of results. It is implemented in each transcriber specific class.
         """
 
-    def write_wav_data_to_file(self, data, channels,
-                               sample_width, frame_rate, file_path='', ) -> str:
-        """Write the data as a wave file
-        """
-        if file_path == '':
-            file_descritor, file_path = tempfile.mkstemp(suffix=".wav")
-            os.close(file_descritor)
-
-        with wave.open(file_path, 'wb') as wf:
-            # print(f'{datetime.datetime.now()} - Writing speaker data into file: {file_path}')
-            wf.setnchannels(channels)    # pylint: disable=E1101
-            wf.setsampwidth(sample_width)    # pylint: disable=E1101
-            wf.setframerate(frame_rate)    # pylint: disable=E1101
-            wf.writeframes(data)    # pylint: disable=E1101
-            # print(f'datasize: {len(data)}')
-        # print(f'filesize: {os.path.getsize(file_path)}')
-        return file_path
-
     def _update_last_sample_and_phrase_status(self, who_spoke, data, time_spoken):
         logger.info(AudioTranscriber._update_last_sample_and_phrase_status.__name__)
         if not self.transcribe:
@@ -276,97 +224,27 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
             else:
                 source_info["new_phrase"] = False
 
-            if self.audio_chunk_preprocessor is not None:
-                data = self.audio_chunk_preprocessor(
-                    who_spoke=who_spoke,
-                    data=data,
-                    source_info=source_info,
-                )
-
             source_info["last_sample"] += data
             self._trim_audio_buffer_locked(source_info)
             source_info["last_spoken"] = time_spoken
 
     def _trim_audio_buffer_locked(self, source_info: dict):
         """Trim retained audio to the configured rolling live transcription window."""
-        bytes_per_second = self._bytes_per_second(source_info)
-        if bytes_per_second <= 0:
-            return
-
-        frame_size = self._frame_size(source_info)
-        max_bytes = int(self.live_transcription_window_seconds * bytes_per_second)
-        max_bytes -= max_bytes % frame_size
+        max_bytes = int(self.live_transcription_window_seconds * BYTES_PER_SECOND)
+        max_bytes -= max_bytes % audio_format.SAMPLE_WIDTH
         if max_bytes <= 0 or len(source_info["last_sample"]) <= max_bytes:
             return
 
         trim_bytes = len(source_info["last_sample"]) - max_bytes
-        trim_bytes -= trim_bytes % frame_size
-        if trim_bytes <= 0:
-            return
-
         source_info["last_sample"] = source_info["last_sample"][trim_bytes:]
-        source_info["buffer_start_seconds"] += trim_bytes / bytes_per_second
+        source_info["buffer_start_seconds"] += trim_bytes / BYTES_PER_SECOND
 
     def _get_audio_window_seconds(self, source_info: dict) -> tuple[float, float]:
         """Return the retained audio window boundaries in source-relative seconds."""
         with source_info["mutex"]:
             start_seconds = float(source_info.get("buffer_start_seconds", 0.0))
-            duration_seconds = self._audio_duration_seconds(source_info)
+            duration_seconds = len(source_info["last_sample"]) / BYTES_PER_SECOND
             return start_seconds, start_seconds + duration_seconds
-
-    def _audio_duration_seconds(self, source_info: dict) -> float:
-        bytes_per_second = self._bytes_per_second(source_info)
-        if bytes_per_second <= 0:
-            return 0.0
-        return len(source_info["last_sample"]) / bytes_per_second
-
-    @staticmethod
-    def _frame_size(source_info: dict) -> int:
-        sample_width = int(source_info.get("sample_width", 2))
-        channels = int(source_info.get("target_channels", source_info.get("channels", 1)))
-        return max(sample_width * channels, 1)
-
-    @classmethod
-    def _bytes_per_second(cls, source_info: dict) -> int:
-        sample_width = int(source_info.get("sample_width", 2))
-        channels = int(source_info.get("target_channels", source_info.get("channels", 1)))
-        sample_rate = int(source_info.get("target_sample_rate", source_info.get("sample_rate", 0)))
-        return max(sample_width * channels * sample_rate, 0)
-
-    def process_mic_data(self, data, temp_file_name):
-        """Processes audio data received from the microphone
-        Args:
-            temp_file_name: Name of .wav file to store the data
-        """
-        logger.info(AudioTranscriber.process_mic_data.__name__)
-        if not self.transcribe:
-            return
-
-        p = pyaudio.PyAudio()
-        sample_width = p.get_sample_size(pyaudio.paInt16)
-        frame_rate = int(self.audio_sources_properties["You"]["sample_rate"])
-        audio_data = sr.AudioData(data, frame_rate, sample_width)
-        with open(temp_file_name, 'w+b') as file_handle:
-            file_handle.write(audio_data.get_wav_data())
-        # print(f'filesize: {os.path.getsize(temp_file_name)}')
-
-    def process_speaker_data(self, data, temp_file_name):
-        """Processes audio data received from the speaker
-        Args:
-            temp_file_name: Name of .wav file to store the data
-        """
-        logger.info(AudioTranscriber.process_speaker_data.__name__)
-        if not self.transcribe:
-            return
-        channels = int(self.audio_sources_properties["Speaker"]["channels"])
-        p = pyaudio.PyAudio()
-        sample_width = p.get_sample_size(pyaudio.paInt16)
-        frame_rate = self.audio_sources_properties["Speaker"]["sample_rate"]
-        self.write_wav_data_to_file(data,
-                                    channels=channels,
-                                    sample_width=sample_width,
-                                    frame_rate=frame_rate,
-                                    file_path=temp_file_name)
 
     def update_transcript(self, who_spoke, text, time_spoken, update_previous=None):
         """Update transcript with new data
@@ -610,58 +488,6 @@ class WhisperCPPTranscriber(AudioTranscriber):
     """Does local application specific processing related to WhisperCPPTranscriber.
     Also processes the local application state as it relates to WhisperCPP.
     """
-
-    def __init__(self, mic_source, speaker_source, model,
-                 convo: conversation.Conversation, config: dict,
-                 audio_chunk_preprocessor=None):
-        super().__init__(
-            mic_source,
-            speaker_source,
-            model,
-            convo,
-            config,
-            audio_chunk_preprocessor=audio_chunk_preprocessor,
-        )
-        # Whisper CPP transcriber requires all files to be mono and have a
-        # sample rate of 16khz
-        self.audio_sources_properties["You"]["target_sample_rate"] = 16000
-        self.audio_sources_properties["You"]["target_channels"] = 1
-        self.audio_sources_properties["Speaker"]["target_sample_rate"] = 16000
-        self.audio_sources_properties["Speaker"]["target_channels"] = 1
-
-    def process_speaker_data(self, data, temp_file_name):
-        """Processes audio data received from the speaker.
-        Args:
-            temp_file_name: Name of .wav file to store the data
-        """
-        logger.info(AudioTranscriber.process_speaker_data.__name__)
-        if not self.transcribe:
-            return
-        # print(f'filesize: {os.path.getsize(temp_file_name)}')
-        with wave.open(temp_file_name, 'wb') as wf:
-            # print(f'{datetime.datetime.now()} - Writing speaker data into file: {temp_file_name}')
-            wf.setnchannels(self.audio_sources_properties["Speaker"]["target_channels"])    # pylint: disable=E1101
-            p = pyaudio.PyAudio()
-            wf.setsampwidth(p.get_sample_size(pyaudio.paInt16))    # pylint: disable=E1101
-            wf.setframerate(self.audio_sources_properties["Speaker"]["target_sample_rate"])    # pylint: disable=E1101
-            wf.writeframes(data)    # pylint: disable=E1101
-            # print(f'datasize: {len(data)}')
-        # print(f'filesize: {os.path.getsize(temp_file_name)}')
-
-    def process_mic_data(self, data, temp_file_name):
-        """Processes audio data received from the microphone
-        Args:
-            temp_file_name: Name of .wav file to store the data
-        """
-        logger.info(AudioTranscriber.process_mic_data.__name__)
-        if not self.transcribe:
-            return
-
-        audio_data = sr.AudioData(data, self.audio_sources_properties["You"]["target_sample_rate"],
-                                  self.audio_sources_properties["You"]["sample_width"])
-        with open(temp_file_name, 'w+b') as file_handle:
-            file_handle.write(audio_data.get_wav_data())
-        # print(f'filesize: {os.path.getsize(temp_file_name)}')
 
     def check_for_latency(self, results: dict) -> tuple[bool, int, float]:
         """Very long audio clips can result in latency of transcription.
