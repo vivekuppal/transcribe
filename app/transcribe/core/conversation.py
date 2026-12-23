@@ -115,13 +115,9 @@ class Conversation:
 
         with self._lock:
             transcript = self.transcript_data[persona]
+            # Only rows in the database have an id. Prompts are not stored. Neither are responses,
+            # which arrive in many small updates. The complete response goes to LLMResponses.
             convo_id = None
-            convo_object = None
-
-            if self._initialized:
-                inv_id = appdb().get_invocation_id()
-                convo_object = appdb().get_object(convodb.TABLE_NAME)
-                convo_id = convo_object.get_max_convo_id(speaker=persona, inv_id=inv_id)
 
             convo_text = f"{persona}: [{text}]\n\n"
             ui_text = f"{persona}: [{text}]\n"
@@ -135,10 +131,10 @@ class Conversation:
             )
 
             if should_update_previous:
-                prev_element = transcript.pop()
-                time_spoken = prev_element[1]
-                if self._initialized and convo_object is not None:
-                    convo_object.update_conversation(convo_id, text)
+                _, time_spoken, convo_id = transcript.pop()
+                if self._initialized:
+                    if convo_id is not None:
+                        appdb().get_object(convodb.TABLE_NAME).update_conversation(convo_id, text)
                     if persona.lower() != "assistant" and self.update_handler is not None:
                         callback = self.update_handler
                         callback_args = (persona, ui_text)
@@ -147,9 +143,9 @@ class Conversation:
                     self._initialized
                     and persona != constants.PERSONA_SYSTEM
                     and persona != constants.PERSONA_ASSISTANT
-                    and convo_object is not None
                 ):
-                    convo_id = convo_object.insert_conversation(inv_id, time_spoken, persona, text)
+                    convo_id = appdb().get_object(convodb.TABLE_NAME).insert_conversation(
+                        appdb().get_invocation_id(), time_spoken, persona, text)
                     if replace_ui_partial and partial_id and self.finalize_partial_handler is not None:
                         callback = self.finalize_partial_handler
                         callback_args = (partial_id, ui_text)
