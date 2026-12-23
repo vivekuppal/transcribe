@@ -423,6 +423,10 @@ class Recognizer(AudioSource):
         self.phrase_threshold = 0.3  # minimum seconds of speaking audio before we consider the speaking audio a phrase - values below this are ignored (for filtering out clicks and pops)
         self.non_speaking_duration = 0.5  # seconds of non-speaking audio to keep on both sides of the recording
 
+    def measure_energy(self, buffer, source):
+        """Returns the energy of a block of audio, which ``listen`` compares with the ``energy_threshold``."""
+        return audioop.rms(buffer, source.SAMPLE_WIDTH)
+
     def record(self, source, duration=None, offset=None):
         """
         Records up to ``duration`` seconds of audio from ``source`` (an ``AudioSource`` instance) starting at ``offset`` (or at the beginning if not specified) into an ``AudioData`` instance, which it returns.
@@ -601,8 +605,8 @@ class Recognizer(AudioSource):
                         frames.popleft()
 
                     # detect whether speaking has started on audio input
-                    energy = audioop.rms(buffer, source.SAMPLE_WIDTH)  # energy of the audio signal
-                    if energy > self.energy_threshold: 
+                    energy = self.measure_energy(buffer, source)
+                    if energy > self.energy_threshold:
                         self.is_speaking = True
                         break
                     if self.is_speaking and elapsed_time > self.pause_threshold:  # speech ended at the time limit
@@ -640,7 +644,7 @@ class Recognizer(AudioSource):
                 phrase_count += 1
 
                 # check if speaking has stopped for longer than the pause threshold on the audio input
-                energy = audioop.rms(buffer, source.SAMPLE_WIDTH)  # unit energy of the audio signal within the buffer
+                energy = self.measure_energy(buffer, source)
                 if energy > self.energy_threshold:
                     pause_count = 0
                 else:

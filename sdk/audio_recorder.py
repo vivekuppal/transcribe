@@ -1,4 +1,5 @@
 import sys
+import collections
 import os
 import queue
 import threading
@@ -8,6 +9,7 @@ from datetime import datetime
 from abc import abstractmethod
 from types import SimpleNamespace
 
+import numpy as np
 import pyaudiowpatch as pyaudio
 import custom_speech_recognition as sr
 from sdk import audio_format
@@ -94,14 +96,52 @@ def print_detailed_audio_info(print_func=print):
     #    print(device_info_gen)
 
 
+class MicrophoneRecognizer(sr.Recognizer):
+    """Finds speech by its level above the background noise. It follows the noise all the time, so it
+    does not matter whether somebody speaks at the start."""
+    VOICE_HZ = (200, 4000)      # Rumble and hum are below that.
+    LEVEL_ABOVE_NOISE = 1.8
+    LIMITS = (50, ENERGY_THRESHOLD)
+    NOISE_SECONDS = 5
+    NOISE_PERCENTILE = 20       # There are pauses between words, so this is noise even if somebody speaks.
+
+    def __init__(self):
+        super().__init__()
+        self._levels = collections.deque()
+
+    def measure_energy(self, buffer, source):
+        """Returns the level of the voice in a block, and updates the threshold."""
+        samples = np.frombuffer(buffer, dtype=np.int16)
+        if samples.size == 0:
+            return 0
+        window = np.hanning(samples.size)
+        frequencies = np.fft.rfftfreq(samples.size, 1 / source.SAMPLE_RATE)
+        is_voice = (frequencies >= self.VOICE_HZ[0]) & (frequencies < self.VOICE_HZ[1])
+        power = np.abs(np.fft.rfft(samples * window)[is_voice]) ** 2
+        level = float(np.sqrt(2 * power.sum() / samples.size / max(np.square(window).sum(), 1)))
+
+        self._levels.append(level)
+        while len(self._levels) > self.NOISE_SECONDS * source.SAMPLE_RATE / samples.size:
+            self._levels.popleft()
+        noise = np.percentile(self._levels, self.NOISE_PERCENTILE)
+        self.energy_threshold = float(np.clip(noise * self.LEVEL_ABOVE_NOISE, *self.LIMITS))
+        return level
+
+    def adjust_for_ambient_noise(self, source, duration=1):
+        """Measure the noise before the first speech."""
+        for _ in range(int(duration * source.SAMPLE_RATE / source.CHUNK)):
+            self.measure_energy(source.stream.read(source.CHUNK), source)
+
+
 class BaseRecorder:
     """Base class for Speaker, Microphone classes
     """
     available = True
+    recognizer_class = sr.Recognizer
 
     def __init__(self, source, source_name, audio_file_name: str = None):
         logger.info(BaseRecorder.__name__)
-        self.recorder = sr.Recognizer()
+        self.recorder = self.recognizer_class()
         self.recorder.energy_threshold = ENERGY_THRESHOLD
         self.recorder.dynamic_energy_threshold = DYNAMIC_ENERGY_THRESHOLD
         # Determines if this device is being used for transcription
@@ -144,11 +184,11 @@ class BaseRecorder:
         """
         self.enabled = False
 
-    def adjust_for_noise(self, device_name, msg):
+    def adjust_for_noise(self, device_name):
         """Adjust based on noise from surroundings.
         """
         logger.info(BaseRecorder.adjust_for_noise.__name__)
-        print(f"[INFO] Adjusting for ambient noise from {device_name}. {msg}")
+        print(f"[INFO] Adjusting for ambient noise from {device_name}.")
         with self.source:
             if self.source.stream is None:      # the reason is already printed
                 raise OSError(f"{device_name} could not be opened")
@@ -264,12 +304,16 @@ class BaseRecorder:
 class MicRecorder(BaseRecorder):
     """Encapsultes the Microphone device audio input
     """
+    recognizer_class = MicrophoneRecognizer
+
     def __init__(self, source_name='You', audio_file_name: str = None, device_index: int = None):
         """device_index: Use this device instead of the default one"""
         self.device_index = device_index
         self.device_info = None
         if device_index is None:
-            source, name = sr.Microphone(sample_rate=16000), "Default Mic"
+            with pyaudio.PyAudio() as py_audio:
+                device_name = py_audio.get_default_input_device_info()["name"]
+            source, name = sr.Microphone(sample_rate=16000), f"Default Mic, {device_name}"
         else:
             with pyaudio.PyAudio() as py_audio:
                 self.device_info = py_audio.get_device_info_by_index(device_index)
@@ -277,7 +321,7 @@ class MicRecorder(BaseRecorder):
                                          sample_rate=int(self.device_info["defaultSampleRate"])), "chosen Mic"
             print(f'[INFO] Listening to sound from Microphone: {self.get_name()} ')
         super().__init__(source=source, source_name=source_name, audio_file_name=audio_file_name)
-        self.adjust_for_noise(name, f"Please make some noise from the {name}...")
+        self.adjust_for_noise(name)
 
 #    def __init__(self):
 #        logger.info(MicRecorder.__name__)
