@@ -1,7 +1,9 @@
 import sys
 import os
 import contextlib
+import ctypes
 import datetime
+import glob
 import importlib.util
 import json
 import re
@@ -16,6 +18,7 @@ from sdk import audio_format, nvidia_gpu
 from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
 from tsutils import language, utilities
 # whisper and torch take seconds to import. Only the engines that need them import them.
+# faster_whisper is imported in the same way.
 # pylint: disable=import-outside-toplevel
 # import pprint
 
@@ -28,6 +31,7 @@ class STTEnum(Enum):
     WHISPER_CPP = 3
     DEEPGRAM_API = 4
     SENSEVOICE_LOCAL = 5
+    FASTER_WHISPER = 6
 
 
 MODELS_DIR = f"{utilities.get_data_path(app_name='Transcribe')}/models/"
@@ -46,6 +50,25 @@ def print_gpu_status():
     else:
         print('[WARNING] PyTorch cannot use the NVIDIA GPU, so transcription is slower. '
               'Check the NVIDIA driver and installation.')
+
+
+def whisper_language_code(lang: str) -> str:
+    """The code that Whisper has for a language, such as en. Accepts names and codes."""
+    lang = lang.lower()
+    codes = {name: code for code, name in language.LANGUAGES_DICT.items()}
+    if lang not in codes and lang not in language.LANGUAGES_DICT and lang != 'auto':
+        from whisper.tokenizer import TO_LANGUAGE_CODE      # has other names, such as mandarin
+        codes = TO_LANGUAGE_CODE
+    lang = codes.get(lang, lang)
+    return 'he' if lang == 'iw' else lang       # the language menu has the old code of Hebrew
+
+
+def add_pytorch_libraries(path: str) -> str:
+    """Add the CUDA libraries of PyTorch to a PATH. It has them if it was installed with GPU support."""
+    torch = importlib.util.find_spec('torch')
+    if torch is None:
+        return path
+    return os.pathsep.join([path, os.path.join(os.path.dirname(torch.origin), 'lib')])
 
 
 class STTModelFactory:
@@ -73,6 +96,8 @@ class STTModelFactory:
             return DeepgramSTTModel(stt_model_config=stt_model_config)
         elif stt_model == STTEnum.SENSEVOICE_LOCAL:
             return SenseVoiceSTTModel(stt_model_config=stt_model_config)
+        elif stt_model == STTEnum.FASTER_WHISPER:
+            return FasterWhisperSTTModel(stt_model_config=stt_model_config)
         raise ValueError("Unknown Speech to Text Model Type")
 
 
@@ -290,6 +315,8 @@ class SenseVoiceSTTModel(STTModelInterface):
 class WhisperSTTModel(STTModelInterface):
     """Speech to Text using the Whisper Local model
     """
+    provider = "whisper"
+
     def __init__(self, stt_model_config: dict):
         import whisper
         self.model = stt_model_config['local_transcripton_model_file']
@@ -340,10 +367,7 @@ class WhisperSTTModel(STTModelInterface):
     def get_sentences(self, wav_file_path) -> dict:
         """Get transcription from the provided audio file as individual sentences
         """
-        result = self.audio_model.transcribe(wav_file_path,
-                                             fp16=False,
-                                             language=self.lang,
-                                             temperature=0)
+        result = self._run(wav_file_path)
         sentences = []
         for segment in result['segments']:
             start = str(datetime.timedelta(seconds=int(segment['start'])))
@@ -363,15 +387,9 @@ class WhisperSTTModel(STTModelInterface):
     def _transcribe(self, audio) -> dict:
         """Transcribe a file path or an array of 16 kHz samples."""
         try:
-            # For translation provide a decode_option for task=translate
-            # options = {}
-            # options['task'] = 'translate'
-            result = self.audio_model.transcribe(audio,
-                                                 fp16=False,
-                                                 language=self.lang,
-                                                 temperature=0)
+            result = self._run(audio)
         except Exception as exception:
-            print('WhisperSTTModel - Encountered error')
+            print(f'{type(self).__name__} - Encountered error')
             print(exception)
             return ''
         # print('-----------------------------------------------------------------------------')
@@ -379,6 +397,16 @@ class WhisperSTTModel(STTModelInterface):
         # print('-----------------------------------------------------------------------------')
         # return result['text'].strip()
         return result
+
+    def _run(self, audio) -> dict:
+        """Run the model on a file path or an array of 16 kHz samples."""
+        # For translation provide a decode_option for task=translate
+        # options = {}
+        # options['task'] = 'translate'
+        return self.audio_model.transcribe(audio,
+                                           fp16=False,
+                                           language=self.lang,
+                                           temperature=0)
 
     def set_lang(self, lang: str):
         """Set Language for STT. The model is the same for all languages.
@@ -417,12 +445,73 @@ class WhisperSTTModel(STTModelInterface):
             for index, segment in enumerate(response.get("segments", []))
         ] if response else []
         return TranscriptionHypothesis(
-            provider="whisper",
+            provider=self.provider,
             text=text,
             segments=segments or _single_segment(text, audio_start_seconds, audio_end_seconds),
             audio_start_seconds=audio_start_seconds,
             audio_end_seconds=audio_end_seconds,
         )
+
+
+class FasterWhisperSTTModel(WhisperSTTModel):
+    """Speech to Text using the Whisper models with faster-whisper, which runs them faster.
+    It reads audio files without ffmpeg.
+    """
+    provider = "faster-whisper"
+    GPU_LIBRARIES = ('cublas64_12.dll', 'cudnn64_9.dll')
+
+    def __init__(self, stt_model_config: dict):     # pylint: disable=super-init-not-called
+        if importlib.util.find_spec('faster_whisper') is None:
+            raise RuntimeError("faster-whisper is not installed. Run "
+                               "'pip install -r requirements.txt' from app\\transcribe.")
+        self.model = stt_model_config['local_transcripton_model_file']
+        self.set_lang(stt_model_config['audio_lang'])
+        # Its files differ from the ones of openai-whisper.
+        self.model_filename = os.path.join(MODELS_DIR, f'faster-whisper-{self.model}')
+        self.download_model()
+        self.audio_model = self._load_on_gpu() or self._load('cpu', 'int8')
+
+    def download_model(self):
+        """Download the model from Hugging Face if needed. An interrupted download continues."""
+        if all(glob.glob(os.path.join(glob.escape(self.model_filename), name))
+               for name in ('model.bin', 'config.json', 'tokenizer.json', 'vocabulary.*')):
+            return
+        from faster_whisper import download_model
+        print(f'[INFO] Downloading the {self.model} model of faster-whisper to {self.model_filename}')
+        download_model(self.model, output_dir=self.model_filename)
+
+    def _load(self, device: str, compute_type: str):
+        from faster_whisper import WhisperModel
+        model = WhisperModel(self.model_filename, device=device, compute_type=compute_type)
+        print(f'[INFO] Speech To Text - faster-whisper using GPU: {device == "cuda"}')
+        return model
+
+    def _load_on_gpu(self):
+        """Returns None if there is no NVIDIA GPU, or if it cannot be used."""
+        if not nvidia_gpu.is_present():
+            return None
+        os.environ['PATH'] = add_pytorch_libraries(os.environ.get('PATH', ''))
+        try:
+            for library in self.GPU_LIBRARIES:      # the program ends without an error if one is missing
+                ctypes.WinDLL(library, winmode=0)   # 0: search in PATH
+            # The same precision as openai-whisper. On a GTX 1660, smaller types are a third slower.
+            return self._load('cuda', 'float32')
+        except (OSError, RuntimeError, ValueError) as exception:
+            print(f'[WARNING] faster-whisper cannot use the NVIDIA GPU, so transcription is slower: {exception}')
+            return None
+
+    def _run(self, audio) -> dict:
+        """Returns the result in the form of openai-whisper."""
+        segments, info = self.audio_model.transcribe(
+            audio, language=None if self.lang == 'auto' else self.lang, beam_size=1, temperature=0)
+        segments = [{'id': index, 'start': segment.start, 'end': segment.end, 'text': segment.text}
+                    for index, segment in enumerate(segments)]
+        return {'text': ''.join(segment['text'] for segment in segments), 'segments': segments,
+                'language': info.language}
+
+    def set_lang(self, lang: str):
+        """Set Language for STT. faster-whisper only knows codes."""
+        self.lang = whisper_language_code(lang)
 
 
 class APIWhisperSTTModel(STTModelInterface):
@@ -554,13 +643,7 @@ class WhisperCPPSTTModel(STTModelInterface):
     def set_lang(self, lang: str):
         """Set STT Language. The program does not know names with capital letters, such as the
         default English, so it always gets the code."""
-        lang = lang.lower()
-        codes = {name: code for code, name in language.LANGUAGES_DICT.items()}
-        if lang not in codes and lang not in language.LANGUAGES_DICT and lang != 'auto':
-            from whisper.tokenizer import TO_LANGUAGE_CODE      # has other names, such as mandarin
-            codes = TO_LANGUAGE_CODE
-        lang = codes.get(lang, lang)
-        self.lang = 'he' if lang == 'iw' else lang      # the language menu has the old code of Hebrew
+        self.lang = whisper_language_code(lang)
 
     def get_transcription(self, wav_file_path: str):
         """Get text using STT
@@ -568,12 +651,8 @@ class WhisperCPPSTTModel(STTModelInterface):
         # The second path is used in case of binary.
         program = "../../bin/main.exe" if os.path.isfile("../../bin/main.exe") else "./bin/main.exe"
         log_file = f"{utilities.get_data_path(app_name='Transcribe')}/logs/whisper.cpp.txt"
-        environment = dict(os.environ)
-        torch = importlib.util.find_spec('torch')
-        if torch is not None:
-            # The program needs CUDA libraries. PyTorch has them if it was installed with GPU support.
-            environment['PATH'] = os.pathsep.join([os.environ.get('PATH', ''),
-                                                   os.path.join(os.path.dirname(torch.origin), 'lib')])
+        # The program needs CUDA libraries.
+        environment = {**os.environ, 'PATH': add_pytorch_libraries(os.environ.get('PATH', ''))}
         json_file_path = wav_file_path + ".json"        # written by the program
         try:
             with open(log_file, mode='a', encoding='utf-8') as log:

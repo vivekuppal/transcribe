@@ -162,6 +162,12 @@ Application performs best with GPU support.
 
 Without an NVIDIA GPU, `setup.bat` installs a PyTorch build without CUDA libraries. The whisper.cpp program in the `bin` folder (`python main.py -stt whisper.cpp`) does not start without them. To use it on such a computer, install CUDA 12 from https://developer.nvidia.com/cuda-downloads. Other major versions do not have the files that it needs.
 
+### Faster local transcription
+
+`python main.py -stt faster-whisper` uses the same Whisper models with a faster engine. It is most useful on a computer without an NVIDIA GPU, where it needs about half the time. It has its own model files, which are downloaded at the first start. It uses the GPU with the libraries that `setup.bat` installs, and it does not need FFmpeg to transcribe audio files. If you installed Transcribe before this option existed, run `pip install -r requirements.txt` in `app\transcribe` first.
+
+### Is the GPU in use?
+
 With local Whisper, the application prints `Whisper using GPU: True` when it starts. If it prints `False` on a computer with an NVIDIA GPU, the next line tells what to do.
 
 ## 🆕 Getting Started 🥇
@@ -173,7 +179,7 @@ Follow below steps to run transcribe on your local machine.
 - Python >=3.11.0
 - (Optional) An OpenAI API key (set up a paid [OpenAI account](https://platform.openai.com/))
 - Windows OS (Not tested on others)
-- FFmpeg, to transcribe audio files or to use SenseVoice. Live transcription with other engines does not need it.
+- FFmpeg, to transcribe audio files with other engines than faster-whisper, or to use SenseVoice. Live transcription with other engines does not need it.
 
 Steps to install FFmpeg on your system.
 

@@ -1,0 +1,131 @@
+"""Tests for the faster-whisper engine. The library is replaced, so it does not have to be installed."""
+
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from app.transcribe.providers import stt
+from sdk import transcriber_models as tm
+
+MODEL_FILES = ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt")
+
+
+class TestFasterWhisper(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = folder.name
+        self.library = MagicMock(download_model=MagicMock(side_effect=self.download))
+        self.library.WhisperModel.return_value.transcribe.return_value = (
+            iter([SimpleNamespace(start=0.0, end=1.5, text=" Hello."), SimpleNamespace(start=1.5, end=3.0, text=" Bye.")]),
+            SimpleNamespace(language="en"))
+        self.is_gpu_present = False
+        self.load_library = MagicMock()
+        for patcher in (patch.dict(sys.modules, {"faster_whisper": self.library}),
+                        patch.object(tm, "MODELS_DIR", folder.name),
+                        patch.object(tm.importlib.util, "find_spec", return_value=SimpleNamespace(origin="torch/x.py")),
+                        patch.object(tm.nvidia_gpu, "is_present", lambda: self.is_gpu_present),
+                        patch.object(tm.ctypes, "WinDLL", self.load_library, create=True),
+                        patch.dict(os.environ)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def download(self, _name, output_dir):
+        os.makedirs(output_dir, exist_ok=True)
+        for name in MODEL_FILES:
+            with open(os.path.join(output_dir, name), "w", encoding="utf-8"):
+                pass
+
+    def create(self, audio_lang="English"):
+        """Returns the model and what was printed."""
+        config = {"OpenAI": {"local_transcripton_model_file": "base", "audio_lang": audio_lang}}
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            model = stt.create_stt_model("faster-whisper", config, api=False)
+        return model, output.getvalue()
+
+    def devices(self):
+        return [call.kwargs["device"] for call in self.library.WhisperModel.call_args_list]
+
+    def test_model_is_downloaded_once(self):
+        self.create()
+        self.create()
+        self.library.download_model.assert_called_once_with(
+            "base", output_dir=os.path.join(self.folder, "faster-whisper-base"))
+
+    def test_interrupted_download_continues(self):
+        self.create()
+        os.remove(os.path.join(self.folder, "faster-whisper-base", "model.bin"))
+        self.create()
+        self.assertEqual(self.library.download_model.call_count, 2)
+
+    def test_result_has_the_text_and_the_times(self):
+        model, _ = self.create()
+        result = model.normalize_response(model.transcribe_pcm(bytes(3200)), audio_start_seconds=10)
+
+        self.assertEqual((result.provider, result.text, result.exact_times), ("faster-whisper", "Hello. Bye.", True))
+        self.assertEqual([(segment.start_seconds, segment.end_seconds, segment.text) for segment in result.segments],
+                         [(10, 11.5, "Hello."), (11.5, 13, "Bye.")])
+
+    def test_sentences_of_a_file(self):
+        model, _ = self.create()
+        self.assertEqual(model.get_sentences("audio.wav"), ["0:00:00 - 0:00:01:  Hello.", "0:00:01 - 0:00:03:  Bye."])
+
+    def test_language_is_given_as_a_code(self):
+        model, _ = self.create()
+        transcribe = model.audio_model.transcribe
+        transcribe.return_value = ([], SimpleNamespace(language="en"))
+        for language, code in (("English", "en"), ("french", "fr"), ("iw", "he"), ("auto", None)):
+            with self.subTest(language=language):
+                model.set_lang(language)
+                model.transcribe_pcm(bytes(3200))
+                self.assertEqual(transcribe.call_args.kwargs["language"], code)
+
+    def test_failed_transcription_is_reported(self):
+        model, _ = self.create()
+        model.audio_model.transcribe.side_effect = RuntimeError("out of memory")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            response = model.transcribe_pcm(bytes(3200))
+        self.assertEqual(model.normalize_response(response).text, "")
+        self.assertIn("out of memory", output.getvalue())
+
+    def test_cpu_is_used_without_a_gpu(self):
+        _, output = self.create()
+        self.assertEqual(self.devices(), ["cpu"])
+        self.assertIn("using GPU: False", output)
+        self.assertNotIn("WARNING", output)
+
+    def test_gpu_is_used_with_the_libraries_of_pytorch(self):
+        self.is_gpu_present = True
+        _, output = self.create()
+        self.assertEqual(self.devices(), ["cuda"])
+        self.assertTrue(os.environ["PATH"].endswith(os.path.join("torch", "lib")))
+        self.assertIn("using GPU: True", output)
+
+    def test_cpu_is_used_when_the_gpu_fails(self):
+        self.is_gpu_present = True
+        for name, failing in (("library", self.load_library), ("model", self.library.WhisperModel)):
+            with self.subTest(name):
+                self.library.WhisperModel.reset_mock()
+                error = OSError("cudnn64_9.dll is missing")
+                failing.side_effect = [error, MagicMock()] if name == "model" else error
+                _, output = self.create()
+                failing.side_effect = None
+                self.assertEqual(self.devices()[-1], "cpu")
+                self.assertIn("cannot use the NVIDIA GPU", output)
+                self.assertIn("cudnn64_9.dll is missing", output)
+
+    def test_missing_package_is_explained(self):
+        with patch.object(tm.importlib.util, "find_spec", return_value=None), \
+                self.assertRaisesRegex(RuntimeError, "requirements.txt"):
+            self.create()
+
+
+if __name__ == "__main__":
+    unittest.main()
