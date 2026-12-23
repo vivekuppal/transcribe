@@ -1,5 +1,6 @@
 import sys
 import os
+import contextlib
 import datetime
 import json
 import re
@@ -87,7 +88,8 @@ class STTModelInterface:
         audio from memory override it.
         """
         # The folder also collects files an engine writes next to its input.
-        with tempfile.TemporaryDirectory() as folder:
+        # A file that is still in use must not cost the transcription.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             wav_file_path = os.path.join(folder, "audio.wav")
             audio_format.write_wav(wav_file_path, pcm)
             return self.get_transcription(wav_file_path)
@@ -565,18 +567,19 @@ class WhisperCPPSTTModel(STTModelInterface):
                                              '-l', self.lang],
                                             stdout=log, stderr=subprocess.STDOUT, env=environment)
             if exit_code == self.DLL_NOT_FOUND:
-                self._report('whisper.cpp cannot start, because the CUDA 12 libraries are missing. '
-                             'See "Best Performance with GPU" in README.md.')
+                self._report('whisper.cpp cannot start, because a required DLL is missing. It normally needs '
+                             'the CUDA 12 libraries. See "Best Performance with GPU" in README.md.')
                 return None
             if not os.path.exists(json_file_path):
                 self._report(f'whisper.cpp did not produce a result (exit code {exit_code}). See {log_file}')
                 return None
             with open(json_file_path, mode="r", encoding='utf-8') as text_file:
                 response = json.loads(text_file.read())
-            os.unlink(json_file_path)
         except (OSError, ValueError) as exception:
             self._report(f'Could not run whisper.cpp ({program}): {exception}')
             return None
+        with contextlib.suppress(OSError):
+            os.unlink(json_file_path)
         self.last_error = None
         return response
 
@@ -598,17 +601,13 @@ class WhisperCPPSTTModel(STTModelInterface):
         return text
 
     def get_sentences(self, wav_file_path: str):
-        """Not Implemented
+        """Get transcription from the provided audio file as individual sentences
         """
-        transcript = ''
         response = self.get_transcription(wav_file_path=wav_file_path)
-        for segment in response["transcription"]:
-            if segment["text"].strip() == '[BLANK_AUDIO]':
-                continue
-            transcript += segment["text"]
-        return transcript
-
-        # raise Exception('Method not implemnted')  # pylint: disable=W0719
+        if response is None:
+            return None
+        return [segment["text"] for segment in response["transcription"]
+                if segment["text"].strip() != '[BLANK_AUDIO]']
 
     def normalize_response(
         self,
