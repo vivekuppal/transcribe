@@ -3,15 +3,34 @@
 from __future__ import annotations
 
 import datetime
+import os
 import re
+import subprocess  # nosec
 import webbrowser
 
 import pyperclip
 from wordcloud import WordCloud
 
 from .. import constants
+from ..version import VERSION
 
 from tsutils import configuration, utilities
+
+
+def describe_version() -> str:
+    """The version, with the commit if it is known: 'Version 1.0.0 (abc1234)'."""
+    package_folder = utilities.get_package_folder()
+    try:
+        if package_folder is not None:
+            with open(os.path.join(package_folder, "version.txt"), encoding="utf-8") as file:
+                commit = file.read().strip()
+        else:
+            commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"],  # nosec
+                                    cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True,
+                                    check=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        commit = ""
+    return f"Version {VERSION}" + (f" ({commit})" if commit else "")
 
 
 class ActionLogService:

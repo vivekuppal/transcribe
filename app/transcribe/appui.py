@@ -4,6 +4,7 @@ import tkinter as tk
 import customtkinter as ctk
 
 from .desktop import DesktopCommandBinder, DesktopController, DesktopDisplayManager, DesktopViewBuilder
+from .desktop.services import describe_version
 from .global_vars import AppRuntime, create_app_runtime
 from tsutils import app_logging as al
 
@@ -210,6 +211,11 @@ class AppUI(ctk.CTk):
     def open_support(self):
         """Link to git repo issues page."""
         return self.controller.open_support()
+
+    def show_about(self):
+        """Show the version of the program and the thanks to Lappu AI."""
+        self.capture_action("show_about.")
+        return self.display_manager.show_about_popup(describe_version())
 
     def capture_action(self, action_text: str):
         """Write a UI action to the session log."""
