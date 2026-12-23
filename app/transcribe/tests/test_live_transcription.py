@@ -183,6 +183,30 @@ class TestLiveTranscriptManager(unittest.TestCase):
                     "You", hypothesis(separator.join(words[1:]), start=3.0, end=13.0), new_phrase=False)
                 self.assertEqual(update.text, text)
 
+    def test_repeated_phrase_does_not_drop_the_text_in_between(self):
+        first = "one two three four five six middle one two three four five"
+        for segments in ([], [TranscriptSegment(0, 0.0, 4.0, "one two three four five six middle")]):
+            with self.subTest(segments=len(segments)):
+                self.manager.process_hypothesis("You", hypothesis(first, segments), new_phrase=True)
+                update = self.manager.process_hypothesis(
+                    "You", hypothesis("one two three four five six seven", start=5.0, end=13.0), new_phrase=False)
+                self.assertEqual(update.text, first + " six seven")
+
+    def test_repeated_phrase_without_spaces_does_not_drop_the_text_in_between(self):
+        first = "\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e2d\u4e00\u4e8c\u4e09\u56db\u4e94"
+        self.manager.process_hypothesis("You", hypothesis(first), new_phrase=True)
+        update = self.manager.process_hypothesis("You", hypothesis(
+            "\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03", start=5.0, end=13.0), new_phrase=False)
+        self.assertEqual(update.text, first + "\u516d\u4e03")
+
+    def test_one_matching_character_at_the_end_is_not_an_overlap(self):
+        # The new window starts with the character that the row ends with, by coincidence.
+        self.manager.process_hypothesis("You", hypothesis(
+            "\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u4e8c"), new_phrase=True)
+        update = self.manager.process_hypothesis("You", hypothesis(
+            "\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d", start=3.0, end=13.0), new_phrase=False)
+        self.assertEqual(update.text, "\u4e00\u4e8c\u4e09\u56db\u4e94\u516d\u4e03\u516b\u4e5d")
+
     def test_committed_text_stays_and_open_text_is_replaced(self):
         cases = (
             ("It works. And then", "And then", "Now what?", "It works. Now what?"),

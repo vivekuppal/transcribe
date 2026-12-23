@@ -172,12 +172,15 @@ class LiveTranscriptManager:
         if existing_text.endswith(hypothesis_text):
             return existing_text
 
-        rolling_window_merge = cls._merge_rolling_window(existing_text, hypothesis_text)
-        if rolling_window_merge:
-            return rolling_window_merge
-
         hypothesis_tokens = list(_TOKEN.finditer(hypothesis_text))
         overlap = cls._token_overlap(_TOKEN.findall(existing_text), [token.group() for token in hypothesis_tokens])
+        # The rolling window merge can match an earlier occurrence of a repeated phrase, and drop the
+        # text after it. So an overlap at the end goes first, unless it is one word or character,
+        # which can be a coincidence.
+        if overlap < 2:
+            rolling_window_merge = cls._merge_rolling_window(existing_text, hypothesis_text)
+            if rolling_window_merge:
+                return rolling_window_merge
         if overlap:
             return existing_text + hypothesis_text[hypothesis_tokens[overlap - 1].end():]
 

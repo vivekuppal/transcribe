@@ -1,5 +1,6 @@
 """Tests for keeping requests short while somebody speaks without a pause."""
 
+import math
 import unittest
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -31,9 +32,10 @@ class FakeEngine:
     """Recognizes the words of speech(), with times that are wrong by a fixed error."""
     supports_concurrent_requests = False
 
-    def __init__(self, exact_times=True, sentences=True, time_error=0.0):
+    def __init__(self, exact_times=True, full_stop=".", time_error=0.0, change_times=None):
         self.exact_times = exact_times
-        self.sentences = sentences
+        self.full_stop = full_stop
+        self.change_times = change_times
         self.time_error = time_error
         self.request_seconds = []
 
@@ -51,7 +53,7 @@ class FakeEngine:
         return " ".join(self.word(number) for number, _, _ in response)
 
     def word(self, number):
-        return f"word{number}{'.' if self.sentences and number % SENTENCE_WORDS == 0 else ''}"
+        return f"word{number}{self.full_stop if number % SENTENCE_WORDS == 0 else ''}"
 
     def normalize_response(self, response, audio_start_seconds, audio_end_seconds):
         segments = []
@@ -60,11 +62,13 @@ class FakeEngine:
                 segments.append([(number - 1) // SENTENCE_WORDS, start, end, []])
             segments[-1][2] = end
             segments[-1][3].append(self.word(number))
+        times = [(audio_start_seconds + start + self.time_error, audio_start_seconds + end + self.time_error)
+                 for _, start, end, _ in segments]
+        if self.change_times:
+            times = self.change_times(times)
         return TranscriptionHypothesis(
             "fake", self.process_response(response),
-            [TranscriptSegment(index, audio_start_seconds + start + self.time_error,
-                               audio_start_seconds + end + self.time_error, " ".join(words))
-             for index, (_, start, end, words) in enumerate(segments)],
+            [TranscriptSegment(index, *times[index], " ".join(segment[3])) for index, segment in enumerate(segments)],
             audio_start_seconds, audio_end_seconds, self.exact_times)
 
 
@@ -103,7 +107,7 @@ class TestCommitFinishedText(unittest.TestCase):
         self.assertGreater(after_sentence, 2.9)
 
     def test_speech_without_sentences_is_cut_later(self):
-        engine = FakeEngine(sentences=False)
+        engine = FakeEngine(full_stop="")
         self.assertEqual(self.transcribe(engine, 240), [text_of(240, full_stop="")])
         self.assertGreater(max(engine.request_seconds), 15)
         self.assertLessEqual(max(engine.request_seconds), 24)
@@ -112,6 +116,36 @@ class TestCommitFinishedText(unittest.TestCase):
         engine = FakeEngine(exact_times=False)
         self.assertEqual(self.transcribe(engine, 120), [text_of(120)])
         self.assertEqual(max(engine.request_seconds), 30)
+
+    def test_sentence_can_end_with_a_quote_or_bracket(self):
+        for full_stop in ('."', ".\u201d", "?)", "\u3002\u300d"):
+            with self.subTest(full_stop=full_stop):
+                engine = FakeEngine(full_stop=full_stop)
+                self.assertEqual(self.transcribe(engine, 120), [text_of(120, full_stop=full_stop)])
+                self.assertLessEqual(max(engine.request_seconds), 15)
+
+    def test_audio_is_kept_when_times_are_not_valid(self):
+        cases = {
+            "missing": lambda times: [(0.0, 0.0) for _ in times],
+            "at the start": lambda times: [(self.source.start_seconds,) * 2 for _ in times],
+            "before the audio": lambda times: [(start - 60, end - 60) for start, end in times],
+            "after the audio": lambda times: times[:1] + [(start + 60, end + 60) for start, end in times[1:]],
+            "not in order": lambda times: times[::-1],
+            "end before start": lambda times: [(end, start) for start, end in times],
+            "not a number": lambda times: [(math.nan, end) for _, end in times],
+        }
+        for name, change_times in cases.items():
+            with self.subTest(name):
+                engine = FakeEngine(change_times=change_times)
+                self.assertEqual(self.transcribe(engine, 50), [text_of(50)])
+                self.assertEqual(self.source.start_seconds, 0)
+
+    def test_quietest_point_stays_inside_the_audio(self):
+        self.transcribe(FakeEngine(), 6)
+        self.assertEqual(self.source.end_seconds, 3)
+        for start, end in ((-5, -1), (3.5, 9), (1.0, 1.01), (2.0, 1.0)):
+            self.assertIsNone(self.source.quietest_point(start, end))
+        self.assertAlmostEqual(self.source.quietest_point(2.5, 9), 2.95, delta=0.05)
 
     def test_can_be_turned_off(self):
         engine = FakeEngine()

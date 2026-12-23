@@ -15,7 +15,7 @@ from .live_transcription import (
 )
 from .transcriber import TranscriberInterface
 from sdk import audio_format
-from sdk.transcription_result import TranscriptionHypothesis
+from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
 from tsutils import app_logging as al
 from tsutils import duration
 
@@ -27,6 +27,8 @@ from tsutils import duration
 PHRASE_TIMEOUT = 3.05
 CUT_MARGIN_SECONDS = 0.4    # how far from the end of a segment to look for a pause
 SENTENCE_ENDS = (".", "!", "?", "\u2026", "\u3002", "\uff01", "\uff1f", "\u0964", "\u06d4", "\u061f")
+# Quotes and brackets that can follow the end of a sentence.
+CLOSING_MARKS = "\"')]}\u00bb\u2019\u201c\u201d\u300b\u300d\u300f\u3011\uff09"
 QUIET_STEPS = 6             # length of that pause, in steps of 10 ms
 BYTES_PER_SECOND = audio_format.SAMPLE_RATE * audio_format.SAMPLE_WIDTH * audio_format.CHANNELS
 logger = al.get_module_logger(al.TRANSCRIBER_LOGGER)
@@ -79,14 +81,20 @@ class _AudioSource:
                 self.audio = self.audio[trim_bytes:]
                 self.start_seconds += trim_bytes / BYTES_PER_SECOND
 
-    def quietest_point(self, from_seconds: float, to_seconds: float) -> float:
-        """The quietest point of the audio between two positions in the phrase."""
+    @property
+    def end_seconds(self) -> float:
+        """Position of the end of the window in the phrase."""
+        return self.start_seconds + len(self.audio) / BYTES_PER_SECOND
+
+    def quietest_point(self, from_seconds: float, to_seconds: float) -> float | None:
+        """The quietest point of the audio between two positions in the phrase, or None if there
+        is too little audio between them."""
         samples = audio_format.to_float32(self.audio)
         step = audio_format.SAMPLE_RATE // 100
         first = max(0, int((from_seconds - self.start_seconds) * 100))
         last = min(samples.size // step, int((to_seconds - self.start_seconds) * 100) + 1)
         if last - first < QUIET_STEPS:
-            return (from_seconds + to_seconds) / 2
+            return None
         energy = np.square(samples[first * step:last * step]).reshape(-1, step).sum(axis=1)
         quietest = int(np.convolve(energy, np.ones(QUIET_STEPS), "valid").argmin())
         return self.start_seconds + (first + quietest + QUIET_STEPS / 2) / 100
@@ -236,7 +244,7 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
         """Once the audio is long, fix the text that is finished and drop its audio, so that
         requests stay short while somebody speaks without a pause. The caller holds the lock."""
         source = self._sources[who_spoke]
-        audio_seconds = len(source.audio) / BYTES_PER_SECOND
+        audio_seconds = source.end_seconds - source.start_seconds
         if source.new_phrase or not hypothesis.exact_times or not 0 < self._commit_seconds < audio_seconds:
             return
         segments = [segment for segment in hypothesis.segments if segment.text]
@@ -244,18 +252,35 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
         finished = min(finished, len(segments) - 1)     # there is always some open text
         # There is a pause after a sentence. A cut elsewhere can damage a word, so wait with that.
         sentences = [index for index in range(1, finished + 1)
-                     if segments[index - 1].text.endswith(SENTENCE_ENDS)]
+                     if segments[index - 1].text.rstrip(CLOSING_MARKS).endswith(SENTENCE_ENDS)]
         if sentences:
             finished = sentences[-1]
         elif finished < 1 or audio_seconds < 2 * self._commit_seconds:
+            return
+        if not self._are_times_valid(source, segments[:finished], segments[finished]):
+            logger.info(f'{who_spoke}: times of segments are not valid, audio is kept')
             return
         # Engines are not exact to the word, so look for the pause between the segments.
         cut_seconds = source.quietest_point(segments[finished - 1].end_seconds - CUT_MARGIN_SECONDS,
                                             segments[finished].start_seconds + CUT_MARGIN_SECONDS)
         open_text = " ".join(segment.text for segment in segments[finished:])
-        if self.live_transcript_manager.commit(who_spoke, open_text, cut_seconds):
+        if cut_seconds is not None and self.live_transcript_manager.commit(who_spoke, open_text, cut_seconds):
             source.drop_audio_before(cut_seconds)
             logger.info(f'{who_spoke}: finished text up to {cut_seconds:.1f}s')
+
+    @staticmethod
+    def _are_times_valid(source: _AudioSource, finished: list[TranscriptSegment],
+                         following: TranscriptSegment) -> bool:
+        """Whether the times of segments are in order and inside the audio. Audio that is dropped
+        cannot be recovered, so it is only dropped if this is certain. NaN is never valid."""
+        times = [source.start_seconds]
+        for segment in finished:
+            times += [segment.start_seconds, segment.end_seconds]
+        times += [following.start_seconds, source.end_seconds]
+        in_order = all(earlier <= later + CUT_MARGIN_SECONDS for earlier, later in zip(times, times[1:]))
+        # Times that are missing in a response are 0.
+        return in_order and source.start_seconds < finished[-1].end_seconds < source.end_seconds \
+            and following.start_seconds < source.end_seconds
 
     def update_transcript(self, who_spoke, text, time_spoken, update_previous: bool):
         """Update transcript with new data
