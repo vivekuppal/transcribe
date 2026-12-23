@@ -5,7 +5,7 @@ import threading
 import requests
 from requests.exceptions import RequestException
 
-from tsutils import app_logging as al
+from transcribe.common import app_logging as al
 
 
 # pylint: disable=logging-fstring-interpolation

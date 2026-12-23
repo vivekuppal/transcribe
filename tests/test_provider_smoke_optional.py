@@ -6,7 +6,7 @@ import unittest
 
 
 RUN_SMOKE = os.environ.get("TRANSCRIBE_REAL_STT_SMOKE") == "1"
-ROOT_DIR = Path(__file__).resolve().parents[3]
+ROOT_DIR = Path(__file__).resolve().parents[1]
 FIXTURE_WAV = ROOT_DIR / "tests" / "english.wav"
 
 
@@ -19,8 +19,8 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
         self.assertGreaterEqual(hypothesis.segments[-1].end_seconds, hypothesis.segments[0].start_seconds)
 
     def test_whisper_local_smoke(self):
-        from sdk.stt.base import MODELS_DIR
-        from sdk.stt.whisper_local import WhisperSTTModel
+        from transcribe.stt.base import MODELS_DIR
+        from transcribe.stt.whisper_local import WhisperSTTModel
 
         model_file = MODELS_DIR + "base.pt"
         if not Path(model_file).exists():
@@ -37,9 +37,9 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
         self._assert_sane_hypothesis(model.normalize_response(response, 0.0, 3.0))
 
     def test_whispercpp_smoke(self):
-        from sdk.stt.base import MODELS_DIR
-        from sdk.stt.whisper_cpp import WhisperCPPSTTModel
-        from app.transcribe.providers.stt import convert_audio_to_16khz
+        from transcribe.stt.base import MODELS_DIR
+        from transcribe.stt.whisper_cpp import WhisperCPPSTTModel
+        from transcribe.conversation.transcriber_factory import convert_audio_to_16khz
 
         if not (ROOT_DIR / "bin" / "main.exe").exists():
             self.skipTest("whisper.cpp binary is not available.")
@@ -66,7 +66,7 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
                 json_file.unlink()
 
     def test_sensevoice_smoke(self):
-        from sdk.stt.sensevoice import SenseVoiceSTTModel
+        from transcribe.stt.sensevoice import SenseVoiceSTTModel
 
         try:
             import funasr  # pylint: disable=import-outside-toplevel, unused-import
@@ -85,7 +85,7 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
         self._assert_sane_hypothesis(model.normalize_response(response, 0.0, 3.0))
 
     def test_whisper_api_smoke(self):
-        from sdk.stt.whisper_api import APIWhisperSTTModel
+        from transcribe.stt.whisper_api import APIWhisperSTTModel
 
         api_key = os.environ.get("OPENAI_API_KEY")
         if not api_key:
@@ -102,7 +102,7 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
         self._assert_sane_hypothesis(model.normalize_response(response, 0.0, 3.0))
 
     def test_deepgram_smoke(self):
-        from sdk.stt.deepgram_api import DeepgramSTTModel
+        from transcribe.stt.deepgram_api import DeepgramSTTModel
 
         api_key = os.environ.get("DEEPGRAM_API_KEY")
         if not api_key:

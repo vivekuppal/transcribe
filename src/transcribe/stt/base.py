@@ -4,9 +4,9 @@ import os
 import tempfile
 from abc import abstractmethod
 
-from sdk import audio_format
-from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
-from tsutils import language, utilities
+from transcribe.audio import audio_format
+from transcribe.stt.transcription_result import TranscriptSegment, TranscriptionHypothesis
+from transcribe.common import language, utilities
 
 # These packages take seconds to import, so only the engines that need them import them.
 # pylint: disable=import-outside-toplevel

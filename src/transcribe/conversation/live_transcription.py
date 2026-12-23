@@ -7,7 +7,7 @@ from difflib import SequenceMatcher
 import re
 import unicodedata
 
-from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
+from transcribe.stt.transcription_result import TranscriptSegment, TranscriptionHypothesis
 
 
 DEFAULT_WINDOW_SECONDS = 30

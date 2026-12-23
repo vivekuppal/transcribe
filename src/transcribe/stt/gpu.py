@@ -4,8 +4,8 @@ import glob
 import importlib.util
 import os
 
-from sdk import nvidia_gpu
-from tsutils import utilities
+from transcribe.stt import nvidia_gpu
+from transcribe.common import utilities
 
 # These packages take seconds to import, so only the engines that need them import them.
 # pylint: disable=import-outside-toplevel

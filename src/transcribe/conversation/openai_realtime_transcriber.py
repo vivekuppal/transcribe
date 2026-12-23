@@ -8,12 +8,12 @@ import threading
 import time
 from collections import deque
 
-from sdk.streaming_transcriber_models import StreamingTranscriptEvent, TranscriptEventKind
+from transcribe.stt.streaming_transcriber_models import StreamingTranscriptEvent, TranscriptEventKind
 
-from . import constants
-from .providers.openai_realtime import OpenAIRealtimeSTTModel
-from .transcriber import TranscriberInterface
-from tsutils import app_logging as al
+from transcribe.common import constants
+from transcribe.stt.openai_realtime import OpenAIRealtimeSTTModel
+from transcribe.conversation.transcriber import TranscriberInterface
+from transcribe.common import app_logging as al
 
 
 logger = al.get_module_logger(al.TRANSCRIBER_LOGGER)
@@ -82,7 +82,7 @@ class OpenAIRealtimeTranscriber(TranscriberInterface):
 
     @staticmethod
     def _language_code(lang: str) -> str:
-        from tsutils import language  # pylint: disable=import-outside-toplevel
+        from transcribe.common import language  # pylint: disable=import-outside-toplevel
 
         normalized = str(lang or "").strip().lower()
         for code, name in language.LANGUAGES_DICT.items():

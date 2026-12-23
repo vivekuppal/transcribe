@@ -4,11 +4,14 @@ import contextlib
 import json
 import os
 import subprocess
+from pathlib import Path
 
-from sdk.stt.base import MODELS_DIR, STTModelInterface, single_segment, whisper_language_code
-from sdk.stt.gpu import cuda_library_folders
-from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
-from tsutils import utilities
+from transcribe.stt.base import MODELS_DIR, STTModelInterface, single_segment, whisper_language_code
+from transcribe.stt.gpu import cuda_library_folders
+from transcribe.stt.transcription_result import TranscriptSegment, TranscriptionHypothesis
+from transcribe.common import utilities
+
+REPOSITORY = str(Path(__file__).resolve().parents[3])
 
 
 class WhisperCPPSTTModel(STTModelInterface):
@@ -42,9 +45,7 @@ class WhisperCPPSTTModel(STTModelInterface):
     def get_transcription(self, wav_file_path: str):
         """Get text using STT
         """
-        program = "../../bin/main.exe" if os.path.isfile("../../bin/main.exe") else "./bin/main.exe"
-        if utilities.get_package_folder() is not None:
-            program = os.path.join(utilities.get_package_folder(), "bin", "main.exe")
+        program = os.path.join(utilities.get_package_folder() or REPOSITORY, "bin", "main.exe")
         log_file = f"{utilities.get_data_path(app_name='Transcribe')}/logs/whisper.cpp.txt"
         # The program needs CUDA libraries.
         environment = {**os.environ, 'PATH': os.pathsep.join([os.environ.get('PATH', ''), *cuda_library_folders()])}

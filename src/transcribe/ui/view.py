@@ -6,10 +6,10 @@ import tkinter as tk
 
 import customtkinter as ctk
 
-from .. import prompts
-from ..uicomp.selectable_text import SelectableText
+from transcribe.llm import prompts
+from transcribe.ui.selectable_text import SelectableText
 
-from tsutils.language import LANGUAGES_DICT
+from transcribe.common.language import LANGUAGES_DICT
 
 
 class DesktopViewBuilder:

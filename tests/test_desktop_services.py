@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from app.transcribe.desktop.services import (
+from transcribe.ui.services import (
     ActionLogService,
     BrowserService,
     ConversationInsightsService,

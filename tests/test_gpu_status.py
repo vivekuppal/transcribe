@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 import torch
 
-from sdk import nvidia_gpu
-from sdk.stt import gpu
+from transcribe.stt import nvidia_gpu
+from transcribe.stt import gpu
 
 
 class TestGpuStatus(unittest.TestCase):

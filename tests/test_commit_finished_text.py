@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from app.transcribe.audio_transcriber import BYTES_PER_SECOND, WhisperTranscriber
-from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
+from transcribe.conversation.audio_transcriber import BYTES_PER_SECOND, WhisperTranscriber
+from transcribe.stt.transcription_result import TranscriptSegment, TranscriptionHypothesis
 
 WORD_SECONDS = 0.5
 SENTENCE_WORDS = 6

@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 
-set "PYTHON=%~dp0..\..\venv\Scripts\python.exe"
+set "PYTHON=%~dp0venv\Scripts\python.exe"
 
 if not exist "%PYTHON%" (
     echo Transcribe virtual environment not found. Run setup.bat first.

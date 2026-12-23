@@ -5,12 +5,12 @@ from __future__ import annotations
 import queue
 import threading
 
-from ..audio_player import AudioPlayer
-from ..db.app_db import AppDB
-from ..providers.llm import create_responder
-from ..providers.stt import create_transcriber, ensure_ffmpeg_available
+from transcribe.audio.audio_player import AudioPlayer
+from transcribe.storage.app_db import AppDB
+from transcribe.llm.factory import create_responder
+from transcribe.conversation.transcriber_factory import create_transcriber, ensure_ffmpeg_available
 
-from tsutils import utilities
+from transcribe.common import utilities
 
 
 def initialize_desktop_runtime(runtime, config: dict):

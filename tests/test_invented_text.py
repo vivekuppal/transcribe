@@ -9,12 +9,12 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 
-from sdk.stt import speech as speech_finder, whisper_local
-from sdk.stt.whisper_faster import FasterWhisperSTTModel
-from sdk.stt.whisper_local import WhisperSTTModel
+from transcribe.stt import speech as speech_finder, whisper_local
+from transcribe.stt.whisper_faster import FasterWhisperSTTModel
+from transcribe.stt.whisper_local import WhisperSTTModel
 
 RATE = 16000
-ENGLISH_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "..", "tests", "english.wav")
+ENGLISH_FILE = os.path.join(os.path.dirname(__file__), "english.wav")
 REPEATED = 10.2         # compression ratio of one sentence 14 times
 
 

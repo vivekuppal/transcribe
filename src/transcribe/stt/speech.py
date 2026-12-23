@@ -2,7 +2,7 @@
 
 import importlib.util
 
-from sdk import audio_format
+from transcribe.audio import audio_format
 
 # These packages take seconds to import, so only the engines that need them import them.
 # pylint: disable=import-outside-toplevel

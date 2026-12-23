@@ -2,11 +2,15 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 import openai
-from tsutils.utilities import (
-    merge, incrementing_filename, naturalsize,
-    download_using_bits, ensure_directory_exists, is_api_key_valid
+from transcribe.common.utilities import (
+    merge,
+    incrementing_filename,
+    naturalsize,
+    download_using_bits,
+    ensure_directory_exists,
+    is_api_key_valid,
 )
-import tsutils.utilities as utilities
+import transcribe.common.utilities as utilities
 
 
 class TestFunctions(unittest.TestCase):
@@ -48,7 +52,7 @@ class TestFunctions(unittest.TestCase):
         ensure_directory_exists('.')
         mock_makedirs.assert_called_once_with('.')
 
-    @patch('tsutils.utilities.openai.OpenAI')
+    @patch('transcribe.common.utilities.openai.OpenAI')
     def test_is_api_key_valid_returns_false_for_openai_provider_errors(self, mock_openai):
         utilities.valid_api_key = False
         client = mock_openai.return_value
@@ -60,7 +64,7 @@ class TestFunctions(unittest.TestCase):
             model='unavailable-model',
         ))
 
-    @patch('tsutils.utilities.openai.OpenAI')
+    @patch('transcribe.common.utilities.openai.OpenAI')
     def test_is_api_key_valid_uses_modern_token_limit_for_gpt_5(self, mock_openai):
         utilities.valid_api_key = False
         client = mock_openai.return_value
@@ -78,7 +82,7 @@ class TestFunctions(unittest.TestCase):
         self.assertEqual(request_args['max_completion_tokens'], 1024)
         self.assertNotIn('max_tokens', request_args)
 
-    @patch('tsutils.utilities.openai.OpenAI')
+    @patch('transcribe.common.utilities.openai.OpenAI')
     def test_is_api_key_valid_preserves_legacy_provider_token_limit(self, mock_openai):
         utilities.valid_api_key = False
         client = mock_openai.return_value

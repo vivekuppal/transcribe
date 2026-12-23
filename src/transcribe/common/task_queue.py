@@ -2,7 +2,7 @@ import threading
 import queue
 import time
 from enum import Enum
-from tsutils import utilities
+from transcribe.common import utilities
 
 
 class TaskQueueEnum(Enum):

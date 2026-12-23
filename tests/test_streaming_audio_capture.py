@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest.mock import MagicMock
 
-from sdk.audio_recorder import BaseRecorder
+from transcribe.audio.audio_recorder import BaseRecorder
 
 
 class DummyRecorder(BaseRecorder):

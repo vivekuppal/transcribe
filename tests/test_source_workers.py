@@ -8,8 +8,8 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from app.transcribe.audio_transcriber import WhisperTranscriber
-from sdk.transcription_result import TranscriptionHypothesis
+from transcribe.conversation.audio_transcriber import WhisperTranscriber
+from transcribe.stt.transcription_result import TranscriptionHypothesis
 
 NOW = datetime(2026, 1, 1)
 

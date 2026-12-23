@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from tktooltip import ToolTip
 
-from tsutils import utilities
+from transcribe.common import utilities
 
 
 class DesktopCommandBinder:

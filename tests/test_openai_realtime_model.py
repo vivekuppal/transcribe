@@ -10,8 +10,8 @@ import threading
 import time
 import unittest
 
-from app.transcribe.providers.openai_realtime import OpenAIRealtimeSTTModel
-from sdk.streaming_transcriber_models import PCM16MonoResampler, TranscriptEventKind
+from transcribe.stt.openai_realtime import OpenAIRealtimeSTTModel
+from transcribe.stt.streaming_transcriber_models import PCM16MonoResampler, TranscriptEventKind
 
 
 class FakeWebSocketApp:

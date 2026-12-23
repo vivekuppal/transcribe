@@ -1,6 +1,6 @@
 """LLM provider composition for the application."""
 
-from ..gpt_responder import InferenceResponderFactory, InferenceEnum
+from transcribe.llm.gpt_responder import InferenceResponderFactory, InferenceEnum
 
 
 def create_responder(provider_name: str, config, convo, save_to_file: bool, response_file_name: str):

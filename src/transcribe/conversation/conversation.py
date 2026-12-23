@@ -6,11 +6,11 @@ from heapq import merge
 import datetime
 import threading
 
-from .. import constants
-from ..db import AppDB as appdb
-from ..db import conversation as convodb
-from ..db import llm_responses as llmrdb
-from .config import load_config
+from transcribe.common import constants
+from transcribe.storage import AppDB as appdb
+from transcribe.storage import conversation as convodb
+from transcribe.storage import llm_responses as llmrdb
+from transcribe.config.settings import load_config
 
 
 class Conversation:

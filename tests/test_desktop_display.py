@@ -3,7 +3,7 @@
 import unittest
 from types import SimpleNamespace
 
-from app.transcribe.desktop.display import DesktopDisplayManager
+from transcribe.ui.display import DesktopDisplayManager
 
 
 class FakeTranscriptText:

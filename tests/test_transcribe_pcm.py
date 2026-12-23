@@ -14,13 +14,13 @@ import httpx2
 import numpy as np
 import openai
 
-from app.transcribe.audio_transcriber import WhisperTranscriber
-from app.transcribe.desktop import runtime as desktop_runtime
-from sdk.stt import whisper_local
-from sdk.stt.base import STTModelInterface
-from sdk.stt.deepgram_api import DeepgramSTTModel
-from sdk.stt.whisper_api import APIWhisperSTTModel
-from sdk.stt.whisper_local import WhisperSTTModel
+from transcribe.conversation.audio_transcriber import WhisperTranscriber
+from transcribe.ui import runtime as desktop_runtime
+from transcribe.stt import whisper_local
+from transcribe.stt.base import STTModelInterface
+from transcribe.stt.deepgram_api import DeepgramSTTModel
+from transcribe.stt.whisper_api import APIWhisperSTTModel
+from transcribe.stt.whisper_local import WhisperSTTModel
 
 PCM = np.array([0, 16384, -32768, 32767] * 4000, dtype="<i2").tobytes()     # one second
 

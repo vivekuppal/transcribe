@@ -1,27 +1,16 @@
-import sys
+"""The program: reads the command line, and starts the window or a single task."""
+
 import atexit
-from pathlib import Path
 
-if __package__ in (None, ""):
-    ROOT_DIR = Path(__file__).resolve().parents[2]
-    if str(ROOT_DIR) not in sys.path:
-        sys.path.insert(0, str(ROOT_DIR))
-    __package__ = "app.transcribe"
+from transcribe.common import app_logging as al
 
-from tsutils import app_logging as al
-
-from .appui import AppUI
-from .cli.arguments import create_args, update_args_config
-from .cli.batch import handle_batch_tasks
-from .core.config import load_config, move_settings
-from .core.state import create_app_runtime
-from .desktop import DesktopController
-from .desktop.runtime import (
-    initialize_desktop_runtime,
-    initiate_app_threads,
-    shutdown,
-    start_audio_capture,
-)
+from transcribe.ui.appui import AppUI
+from transcribe.cli.arguments import create_args, update_args_config
+from transcribe.cli.batch import handle_batch_tasks
+from transcribe.config.settings import load_config, move_settings
+from transcribe.state import create_app_runtime
+from transcribe.ui import DesktopController
+from transcribe.ui.runtime import initialize_desktop_runtime, initiate_app_threads, shutdown, start_audio_capture
 
 
 def main():

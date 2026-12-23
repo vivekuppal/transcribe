@@ -5,12 +5,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from tsutils import app_logging
+from transcribe.common import app_logging
 
 
 class TestAppLogging(unittest.TestCase):
-    @patch("tsutils.app_logging.setup_logging")
-    @patch("tsutils.app_logging.utilities.get_data_path")
+    @patch("transcribe.common.app_logging.setup_logging")
+    @patch("transcribe.common.app_logging.utilities.get_data_path")
     def test_application_logger_does_not_propagate_to_console(self, mock_data_path, _mock_setup):
         with tempfile.TemporaryDirectory() as temp_dir:
             mock_data_path.return_value = temp_dir

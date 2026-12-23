@@ -3,13 +3,14 @@
 import os
 from pathlib import Path
 
-from tsutils import configuration, utilities
+from transcribe.config import configuration
+from transcribe.common import utilities
 
-# Next to transcribe.exe in the Windows package. The current folder can be any other one.
-APP_DIR = Path(utilities.get_package_folder() or Path(__file__).resolve().parent.parent)
+# The defaults are next to transcribe.exe in the Windows package. The current folder can be any other one.
+PARAMETERS_FILE = Path(utilities.get_package_folder() or Path(__file__).resolve().parent) / "parameters.yaml"
 # Until version 1.0.0 the settings of the user were in this file, which is part of the repository. It stays there
 # and stays empty, because "git pull" fails for everybody who has settings in it if the repository deletes it.
-OLD_OVERRIDE_FILE = APP_DIR / "override.yaml"
+OLD_OVERRIDE_FILE = Path(__file__).resolve().parents[3] / "app" / "transcribe" / "override.yaml"
 OVERRIDE_FILE = Path(utilities.get_data_path(app_name="Transcribe", filename="override.yaml"))
 NEW_FILE_TEXT = b"""# Your settings. They replace the ones in parameters.yaml of the program. For example:
 #
@@ -41,7 +42,7 @@ def _read(path: Path) -> bytes:
 def find_override_file() -> Path:
     """The file that has the settings of the user now. This does not change any file."""
     if utilities.get_package_folder():
-        return APP_DIR / "override.yaml"
+        return Path(utilities.get_package_folder()) / "override.yaml"
     if _has_settings(_read(OLD_OVERRIDE_FILE)) and not _has_settings(_read(OVERRIDE_FILE)):
         return OLD_OVERRIDE_FILE
     return OVERRIDE_FILE
@@ -69,7 +70,7 @@ def move_settings():
 
 def load_config() -> configuration.Config:
     """The settings of the application. The files are read at the first call."""
-    config = configuration.Config(default_config_filename=str(APP_DIR / "parameters.yaml"),
+    config = configuration.Config(default_config_filename=str(PARAMETERS_FILE),
                                   override_config_filename=str(find_override_file()))
     config.config_override_file = str(find_override_file())     # it is a different one after move_settings()
     return config

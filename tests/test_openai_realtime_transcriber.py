@@ -6,8 +6,8 @@ import threading
 import time
 import unittest
 
-from app.transcribe.openai_realtime_transcriber import OpenAIRealtimeTranscriber
-from sdk.streaming_transcriber_models import StreamingTranscriptEvent, TranscriptEventKind
+from transcribe.conversation.openai_realtime_transcriber import OpenAIRealtimeTranscriber
+from transcribe.stt.streaming_transcriber_models import StreamingTranscriptEvent, TranscriptEventKind
 
 
 class FakeSource:

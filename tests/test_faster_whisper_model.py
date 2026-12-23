@@ -12,9 +12,9 @@ from unittest.mock import MagicMock, patch
 
 import requests
 
-from app.transcribe.cli import batch
-from app.transcribe.providers import stt
-from sdk.stt import whisper_faster, whisper_local
+from transcribe.cli import batch
+from transcribe.conversation import transcriber_factory as stt
+from transcribe.stt import whisper_faster, whisper_local
 
 MODEL_FILES = ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt")
 

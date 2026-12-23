@@ -2,12 +2,12 @@ import logging
 import sqlalchemy as sqldb
 from sqlalchemy import Engine
 
-from . import app_invocations as appi
-from . import conversation as convo
-from . import llm_responses as lresp
-from . import summaries as s
+from transcribe.storage import app_invocations as appi
+from transcribe.storage import conversation as convo
+from transcribe.storage import llm_responses as lresp
+from transcribe.storage import summaries as s
 
-from tsutils import Singleton
+from transcribe.common import Singleton
 
 # TO DO
 # Handle the case of clearing the conversation
@@ -54,7 +54,6 @@ class AppDB(Singleton.Singleton):
 
         self._db_context = db_context
         # Create DB file if it does not exist
-        # C:\....\transcribe\app\transcribe
         db_file_path = self._db_context["db_file_path"]
         self._engine = sqldb.create_engine(f'sqlite:///{db_file_path}')
         connection = self._engine.connect()

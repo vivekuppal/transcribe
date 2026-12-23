@@ -2,8 +2,8 @@ import sys
 import time
 import copy
 import yaml
-from tsutils import Singleton
-from tsutils import utilities
+from transcribe.common import Singleton
+from transcribe.common import utilities
 
 
 CONFIG_REFRESH_INTERVAL_SECONDS = 10

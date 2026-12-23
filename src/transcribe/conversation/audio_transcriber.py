@@ -7,17 +7,18 @@ import threading
 import datetime
 import numpy as np
 # from db import AppDB as appdb
-from . import constants, conversation
-from .live_transcription import (
+from transcribe.common import constants
+from transcribe.conversation import conversation
+from transcribe.conversation.live_transcription import (
     DEFAULT_COMMIT_SECONDS,
     DEFAULT_WINDOW_SECONDS,
     LiveTranscriptManager,
 )
-from .transcriber import TranscriberInterface
-from sdk import audio_format
-from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
-from tsutils import app_logging as al
-from tsutils import duration
+from transcribe.conversation.transcriber import TranscriberInterface
+from transcribe.audio import audio_format
+from transcribe.stt.transcription_result import TranscriptSegment, TranscriptionHypothesis
+from transcribe.common import app_logging as al
+from transcribe.common import duration
 
 
 # There can be prompts for speech to text aspects as well, that have not been considered as yet.

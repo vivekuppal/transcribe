@@ -1,6 +1,6 @@
 import datetime
 import time
-from tsutils import app_logging as al
+from transcribe.common import app_logging as al
 
 
 # pylint: disable=logging-fstring-interpolation

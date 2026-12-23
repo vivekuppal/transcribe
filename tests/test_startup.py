@@ -11,13 +11,13 @@ from unittest.mock import patch
 
 import requests
 
-from app.transcribe import interactions
-from app.transcribe.cli import batch
-from app.transcribe.desktop import runtime as desktop_runtime
-from sdk.stt import whisper_local
-from sdk.audio_recorder import BaseRecorder
+from transcribe import interactions
+from transcribe.cli import batch
+from transcribe.ui import runtime as desktop_runtime
+from transcribe.stt import whisper_local
+from transcribe.audio.audio_recorder import BaseRecorder
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class Recorder(BaseRecorder):
@@ -40,7 +40,7 @@ class Recorder(BaseRecorder):
 
 class TestStartup(unittest.TestCase):
     def test_slow_libraries_are_not_imported_at_the_start(self):
-        code = ("import sys, app.transcribe.main; "
+        code = ("import sys, transcribe.main; "
                 "print([name for name in ('torch', 'whisper') if name in sys.modules])")
         result = subprocess.run([sys.executable, "-W", "ignore", "-c", code], cwd=ROOT, text=True,
                                 capture_output=True, check=True)

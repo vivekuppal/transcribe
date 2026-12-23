@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import threading
 
-from tsutils import app_logging as al
+from transcribe.common import app_logging as al
 
-from .services import ConversationInsightsService
+from transcribe.ui.services import ConversationInsightsService
 
 
 logger = al.get_module_logger(al.UI_LOGGER)

@@ -144,7 +144,7 @@ Without an NVIDIA GPU, `setup.bat` installs a PyTorch build without CUDA librari
 
 By default, Transcribe uses faster-whisper. It runs the same Whisper models as the engine of OpenAI, which was the default before, in less time. It has its own model files, which are downloaded at the first start. It uses the GPU with the libraries that `setup.bat` installs, and it does not need FFmpeg to transcribe audio files.
 
-If you update from an older version, run `pip install -r requirements.txt` in `app\transcribe` first. To use the previous engine, start with `python main.py -stt whisper`, or set `stt: whisper` under `General` in `override.yaml`.
+If you update from an older version, run `pip install -r requirements.txt` in the folder of the repository first. To use the previous engine, start with `python main.py -stt whisper`, or set `stt: whisper` under `General` in `override.yaml`.
 
 ### Is the GPU in use?
 
@@ -206,7 +206,7 @@ Run these commands in a PowerShell window with administrator privileges. For any
 
 ### 🎬 Running Transcribe
 
-Run the main script from `app\transcribe\` folder:
+Run the main script from the folder of the repository. `python app\transcribe\main.py`, where it was until version 1.0.0, still works too:
 
 ```
 python main.py

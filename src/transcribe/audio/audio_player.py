@@ -10,11 +10,11 @@ import threading
 import playsound
 import gtts
 
-from .conversation import Conversation
-from . import constants
+from transcribe.conversation.conversation import Conversation
+from transcribe.common import constants
 
-from tsutils import app_logging as al
-from tsutils.language import LANGUAGES_DICT
+from transcribe.common import app_logging as al
+from transcribe.common.language import LANGUAGES_DICT
 
 logger = al.get_module_logger(al.AUDIO_PLAYER_LOGGER)
 

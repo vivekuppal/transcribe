@@ -5,7 +5,7 @@ import unittest
 
 import customtkinter as ctk
 
-from app.transcribe.desktop.display import DesktopDisplayManager
+from transcribe.ui.display import DesktopDisplayManager
 
 FIRST = "".join(f"Line {number} of the first response\n" for number in range(100))
 SECOND = "".join(f"Line {number} of the second response\n" for number in range(100))

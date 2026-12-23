@@ -10,7 +10,7 @@ SenseVoice support currently requires Python 3.11 on Windows. Create the Transcr
 py -3.11 -m venv venv
 venv\Scripts\activate.bat
 python -m pip install --upgrade pip
-python -m pip install -r app\transcribe\requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 Verify that the virtual environment is using Python 3.11 before installing the optional SenseVoice packages:
@@ -22,7 +22,7 @@ venv\Scripts\python.exe --version
 Then run the Windows setup script from the repository root:
 
 ```bat
-app\transcribe\setup-sensevoice.bat
+setup-sensevoice.bat
 ```
 
 The script stops with an error if the virtual environment is not using Python 3.11. It keeps an existing CPU or CUDA PyTorch installation, which must be version 2.11 or later, and installs TorchAudio. If PyTorch is not installed, it installs the CPU build of PyTorch 2.14. It then installs the optional dependencies in `requirements-sensevoice.txt`. Run it again after each run of `setup.bat`, which can replace PyTorch.
@@ -46,13 +46,13 @@ SenseVoice model weights use the FunASR Model Open Source License Agreement rath
 Select the backend on the command line:
 
 ```bat
-venv\Scripts\python.exe -m app.transcribe.main -stt sensevoice
+venv\Scripts\python.exe main.py -stt sensevoice
 ```
 
 Transcribe a file without starting the desktop interface:
 
 ```bat
-venv\Scripts\python.exe -m app.transcribe.main -stt sensevoice -t C:\path\to\audio.wav
+venv\Scripts\python.exe main.py -stt sensevoice -t C:\path\to\audio.wav
 ```
 
 The default configuration is:
@@ -74,8 +74,8 @@ If SenseVoice or Whisper is unexpectedly using CPU, check the PyTorch build insi
 venv\Scripts\python.exe -c "import torch; print('torch=' + torch.__version__); print('cuda_available=' + str(torch.cuda.is_available())); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
 ```
 
-If `cuda_available=False`, the virtual environment has a CPU-only PyTorch build or the NVIDIA driver is not available to PyTorch. If `python app\transcribe\main.py` uses a different Python version, run the app with the virtual environment explicitly:
+If `cuda_available=False`, the virtual environment has a CPU-only PyTorch build or the NVIDIA driver is not available to PyTorch. If `python main.py` uses a different Python version, run the app with the virtual environment explicitly:
 
 ```bat
-venv\Scripts\python.exe app\transcribe\main.py -stt sensevoice
+venv\Scripts\python.exe main.py -stt sensevoice
 ```

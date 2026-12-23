@@ -1,7 +1,7 @@
 import unittest
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import sessionmaker
-from app.transcribe.db.summaries import Summary, Summaries
+from transcribe.storage.summaries import Summary, Summaries
 
 
 class TestSummaries(unittest.TestCase):

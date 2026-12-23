@@ -9,12 +9,13 @@ from unittest.mock import patch
 
 import numpy as np
 
-import custom_speech_recognition as sr
-from app.transcribe import gpt_responder
-from app.transcribe.audio_transcriber import WhisperTranscriber
-from app.transcribe.tests.test_source_workers import FakeConversation, FakeModel, phrase
-from app.transcribe.transcriber import TranscriberInterface
-from sdk.audio_recorder import BaseRecorder
+import transcribe.audio.speech_recognition as sr
+from transcribe.llm import gpt_responder
+from transcribe.conversation.audio_transcriber import WhisperTranscriber
+
+from transcribe.conversation.transcriber import TranscriberInterface
+from transcribe.audio.audio_recorder import BaseRecorder
+from tests.test_source_workers import FakeConversation, FakeModel, phrase
 
 NOW = datetime(2026, 1, 1)
 

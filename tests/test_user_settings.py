@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app.transcribe.core import config
+from transcribe.config import settings as config
 
 SETTINGS = b"# my key\r\nOpenAI: {api_key: secret}\r\n"
 
@@ -38,7 +38,7 @@ class TestUserSettings(unittest.TestCase):
     def test_changed_settings_are_saved_in_the_new_file(self):
         self.old.write_bytes(SETTINGS)
         settings = object.__new__(config.configuration.Config)      # not the one of the other tests
-        settings.__init__(str(config.APP_DIR / "parameters.yaml"), str(self.old))
+        settings.__init__(str(config.PARAMETERS_FILE), str(self.old))
         with patch.object(config.configuration, "Config", return_value=settings):
             self.find_file()
             config.load_config().add_override_value({"OpenAI": {"audio_lang": "French"}})
@@ -81,7 +81,7 @@ class TestUserSettings(unittest.TestCase):
     def test_package_uses_the_file_next_to_the_program(self):
         with patch.object(config.utilities, "get_package_folder", return_value="C:\\transcribe"), \
                 patch.object(config, "_write") as write:
-            self.assertEqual(self.find_file(), (config.APP_DIR / "override.yaml", ""))
+            self.assertEqual(self.find_file(), (Path("C:\\transcribe", "override.yaml"), ""))
         write.assert_not_called()
 
 

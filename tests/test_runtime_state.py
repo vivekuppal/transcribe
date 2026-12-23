@@ -2,7 +2,7 @@
 
 import unittest
 
-from app.transcribe.core.state import T_GLOBALS, TranscriptionGlobals, create_app_runtime
+from transcribe.state import T_GLOBALS, TranscriptionGlobals, create_app_runtime
 
 
 class TestRuntimeState(unittest.TestCase):

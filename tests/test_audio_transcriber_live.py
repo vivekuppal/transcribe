@@ -4,7 +4,7 @@ import datetime
 import unittest
 from types import SimpleNamespace
 
-from app.transcribe.audio_transcriber import WhisperTranscriber
+from transcribe.conversation.audio_transcriber import WhisperTranscriber
 
 
 class FakeSource:
@@ -87,7 +87,7 @@ class TestAudioTranscriberLiveBehavior(unittest.TestCase):
 
 
 def _hypothesis(text):
-    from sdk.transcription_result import TranscriptionHypothesis
+    from transcribe.stt.transcription_result import TranscriptionHypothesis
 
     return TranscriptionHypothesis(provider="test", text=text)
 

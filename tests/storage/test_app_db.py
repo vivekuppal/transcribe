@@ -8,7 +8,7 @@ import unittest
 
 from sqlalchemy import text
 
-from app.transcribe.db.app_db import AppDB
+from transcribe.storage.app_db import AppDB
 
 
 class TestAppDB(unittest.TestCase):

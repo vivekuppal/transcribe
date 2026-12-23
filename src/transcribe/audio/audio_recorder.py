@@ -11,10 +11,10 @@ from types import SimpleNamespace
 
 import numpy as np
 import pyaudiowpatch as pyaudio
-import custom_speech_recognition as sr
-from sdk import audio_format
-from tsutils import app_logging as al
-from tsutils import configuration  # noqa: E402 pylint: disable=C0413
+import transcribe.audio.speech_recognition as sr
+from transcribe.audio import audio_format
+from transcribe.common import app_logging as al
+from transcribe.config import configuration  # noqa: E402 pylint: disable=C0413
 
 sys.path.append('../..')
 

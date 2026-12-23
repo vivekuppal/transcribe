@@ -4,8 +4,8 @@ import unittest
 
 import numpy as np
 
-import custom_speech_recognition as sr
-from sdk.audio_recorder import MicrophoneRecognizer
+import transcribe.audio.speech_recognition as sr
+from transcribe.audio.audio_recorder import MicrophoneRecognizer
 
 RATE = 16000
 RANDOM = np.random.default_rng(1)

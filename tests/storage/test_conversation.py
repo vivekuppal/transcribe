@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import sessionmaker
-from app.transcribe.db.conversation import Conversation, Conversations
+from transcribe.storage.conversation import Conversation, Conversations
 
 
 class TestConversations(unittest.TestCase):

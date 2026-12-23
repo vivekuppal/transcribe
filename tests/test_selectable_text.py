@@ -3,7 +3,7 @@ from tkinter import Tk
 # from customtkinter import CTk
 
 # Assuming SelectableTextComponent is defined in a module named selectable_text_component
-from app.transcribe.uicomp.selectable_text import SelectableText
+from transcribe.ui.selectable_text import SelectableText
 
 
 class TestSelectableText(unittest.TestCase):

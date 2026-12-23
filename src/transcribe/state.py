@@ -7,16 +7,16 @@ import queue
 import datetime
 from typing import TYPE_CHECKING
 
-from .. import constants
-from .conversation import Conversation
+from transcribe.common import constants
+from transcribe.conversation.conversation import Conversation
 
-from tsutils import task_queue, utilities
+from transcribe.common import task_queue, utilities
 
-from sdk import audio_recorder as ar
+from transcribe.audio import audio_recorder as ar
 
 if TYPE_CHECKING:
-    from ..audio_player import AudioPlayer
-    from ..transcriber import TranscriberInterface
+    from transcribe.audio.audio_player import AudioPlayer
+    from transcribe.conversation.transcriber import TranscriberInterface
 
 
 class AppRuntime:
@@ -64,7 +64,7 @@ class AppRuntime:
             "skip_zip_files": True,
         }
         self.task_worker.add(**zip_params)
-        self.current_working_dir = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+        self.current_working_dir = os.path.dirname(os.path.realpath(__file__))
 
         utilities.ensure_directory_exists(f"{self.data_dir}/logs")
         db_log_file = utilities.incrementing_filename(

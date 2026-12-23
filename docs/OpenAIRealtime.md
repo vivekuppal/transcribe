@@ -13,7 +13,7 @@ OpenAI:
 
 API billing is separate from a ChatGPT subscription, and the account must have API billing enabled. OpenAI currently lists `gpt-live-transcribe` at **$0.017 per realtime audio minute**; verify the current rate on the [OpenAI model page](https://developers.openai.com/api/docs/models/gpt-live-transcribe) before deployment.
 
-Run from `app/transcribe`:
+Run from the folder of the repository:
 
 ```powershell
 python main.py -stt openai-realtime
@@ -104,5 +104,5 @@ Normal tests use simulated WebSockets and require no device, network, key, or pa
 ```powershell
 $env:TRANSCRIBE_OPENAI_REALTIME_SMOKE = '1'
 $env:OPENAI_API_KEY = 'YOUR_OPENAI_API_KEY'
-python -m unittest -v app.transcribe.tests.test_openai_realtime_model.TestOpenAIRealtimeSmoke
+.\run_tests.bat -k TestOpenAIRealtimeSmoke -v
 ```

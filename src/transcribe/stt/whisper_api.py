@@ -2,9 +2,9 @@
 
 import openai
 
-from sdk import audio_format
-from sdk.stt.base import STTModelInterface, single_segment
-from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
+from transcribe.audio import audio_format
+from transcribe.stt.base import STTModelInterface, single_segment
+from transcribe.stt.transcription_result import TranscriptSegment, TranscriptionHypothesis
 
 
 class APIWhisperSTTModel(STTModelInterface):

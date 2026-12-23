@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 import datetime
-from tsutils.duration import Duration
+from transcribe.common.duration import Duration
 
 
 class TestDuration(unittest.TestCase):

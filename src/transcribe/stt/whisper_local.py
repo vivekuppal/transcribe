@@ -7,12 +7,12 @@ import sys
 
 import openai
 
-from sdk import audio_format
-from sdk.stt.base import MODELS_DIR, STTModelInterface, segment_from_mapping, single_segment
-from sdk.stt.gpu import print_gpu_status
-from sdk.stt.speech import find_speech
-from sdk.transcription_result import TranscriptionHypothesis
-from tsutils import utilities
+from transcribe.audio import audio_format
+from transcribe.stt.base import MODELS_DIR, STTModelInterface, segment_from_mapping, single_segment
+from transcribe.stt.gpu import print_gpu_status
+from transcribe.stt.speech import find_speech
+from transcribe.stt.transcription_result import TranscriptionHypothesis
+from transcribe.common import utilities
 
 # These packages take seconds to import, so only the engines that need them import them.
 # pylint: disable=import-outside-toplevel
@@ -43,7 +43,7 @@ class WhisperSTTModel(STTModelInterface):
         print_gpu_status()
         if importlib.util.find_spec('faster_whisper') is None:
             print("[WARNING] Noise can appear as text, because faster-whisper is not installed. It finds out whether "
-                  "somebody speaks. Run 'pip install -r requirements.txt' from app\\transcribe.")
+                  "somebody speaks. Run 'pip install -r requirements.txt' in the folder of Transcribe.")
         openai.api_key = stt_model_config["api_key"]
 
     def download_model(self):

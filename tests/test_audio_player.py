@@ -10,10 +10,9 @@ import time
 import threading
 from gtts import gTTS
 import playsound
-# sys.path.append('app/transcribe')
-from app.transcribe.audio_player import AudioPlayer
-import app.transcribe.conversation as c
-import app.transcribe.constants as const
+from transcribe.audio.audio_player import AudioPlayer
+import transcribe.conversation.conversation as c
+import transcribe.common.constants as const
 
 
 class TestAudioPlayer(unittest.TestCase):

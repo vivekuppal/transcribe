@@ -8,11 +8,11 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from app.transcribe.core.state import AppRuntime
-from app.transcribe.desktop import runtime as desktop_runtime
-from app.transcribe.desktop.controller import DesktopController
-from app.transcribe.desktop.presenter import DesktopPresenter
-from sdk import audio_recorder as ar
+from transcribe.state import AppRuntime
+from transcribe.ui import runtime as desktop_runtime
+from transcribe.ui.controller import DesktopController
+from transcribe.ui.presenter import DesktopPresenter
+from transcribe.audio import audio_recorder as ar
 
 SPEAKERS = {"index": 3, "name": "Speakers", "isLoopbackDevice": False}
 LOOPBACK = {"index": 7, "name": "Speakers [Loopback]", "isLoopbackDevice": True, "defaultSampleRate": 48000.0,

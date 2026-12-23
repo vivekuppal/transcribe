@@ -11,10 +11,10 @@ from unittest.mock import MagicMock, patch
 
 import customtkinter as ctk
 
-from app.transcribe.desktop import services
-from app.transcribe.desktop.bindings import DesktopCommandBinder
-from app.transcribe.desktop.display import LAPPU_AI_URL, DesktopDisplayManager
-from app.transcribe.version import VERSION
+from transcribe.ui import services
+from transcribe.ui.bindings import DesktopCommandBinder
+from transcribe.ui.display import LAPPU_AI_URL, DesktopDisplayManager
+from transcribe.version import VERSION
 
 
 class TestVersion(unittest.TestCase):

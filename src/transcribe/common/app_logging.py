@@ -2,7 +2,7 @@ import queue
 import logging
 from logging import handlers
 import logging.config
-from tsutils import utilities
+from transcribe.common import utilities
 
 root_logger: logging.Logger = logging.getLogger(name='Transcribe')
 AUDIO_PLAYER_LOGGER: str = 'audio_player'

@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from app.transcribe.desktop.workflows import DesktopWorkflowService, SUMMARY_FAILURE_MESSAGE
+from transcribe.ui.workflows import DesktopWorkflowService, SUMMARY_FAILURE_MESSAGE
 
 
 class ImmediateThread:

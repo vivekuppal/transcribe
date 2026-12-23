@@ -4,12 +4,14 @@ import time
 from enum import Enum
 # import pprint
 import openai
-from . import constants, conversation, prompts
-from .db import AppDB as appdb
-from .db import llm_responses as llmrdb
-from .db import summaries as s
-from tsutils import app_logging as al
-from tsutils import duration, utilities
+from transcribe.common import constants
+from transcribe.conversation import conversation
+from transcribe.llm import prompts
+from transcribe.storage import AppDB as appdb
+from transcribe.storage import llm_responses as llmrdb
+from transcribe.storage import summaries as s
+from transcribe.common import app_logging as al
+from transcribe.common import duration, utilities
 
 
 logger = al.get_module_logger(al.GPT_RESPONDER_LOGGER)

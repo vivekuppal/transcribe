@@ -7,12 +7,13 @@ import re
 
 import openai
 import yaml
-from sdk import audio_recorder as ar
+from transcribe.audio import audio_recorder as ar
 
-from .. import interactions
-from ..providers.stt import convert_audio_to_16khz, create_stt_model
+from transcribe import interactions
+from transcribe.conversation.transcriber_factory import convert_audio_to_16khz, create_stt_model
 
-from tsutils import configuration, duration, utilities
+from transcribe.config import configuration
+from transcribe.common import duration, utilities
 
 USAGE_SECONDS = 2       # A short command waits this long at most, so that it is counted too.
 

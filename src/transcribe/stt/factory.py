@@ -2,12 +2,12 @@
 
 from enum import Enum
 
-from sdk.stt.deepgram_api import DeepgramSTTModel
-from sdk.stt.sensevoice import SenseVoiceSTTModel
-from sdk.stt.whisper_api import APIWhisperSTTModel
-from sdk.stt.whisper_cpp import WhisperCPPSTTModel
-from sdk.stt.whisper_faster import FasterWhisperSTTModel
-from sdk.stt.whisper_local import WhisperSTTModel
+from transcribe.stt.deepgram_api import DeepgramSTTModel
+from transcribe.stt.sensevoice import SenseVoiceSTTModel
+from transcribe.stt.whisper_api import APIWhisperSTTModel
+from transcribe.stt.whisper_cpp import WhisperCPPSTTModel
+from transcribe.stt.whisper_faster import FasterWhisperSTTModel
+from transcribe.stt.whisper_local import WhisperSTTModel
 
 
 class STTEnum(Enum):

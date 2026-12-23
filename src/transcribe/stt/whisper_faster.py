@@ -6,11 +6,11 @@ import importlib.util
 import os
 import re
 
-from sdk import nvidia_gpu
-from sdk.stt.base import MODELS_DIR, whisper_language_code
-from sdk.stt.gpu import cuda_library_folders
-from sdk.stt.whisper_local import WhisperSTTModel
-from tsutils import utilities
+from transcribe.stt import nvidia_gpu
+from transcribe.stt.base import MODELS_DIR, whisper_language_code
+from transcribe.stt.gpu import cuda_library_folders
+from transcribe.stt.whisper_local import WhisperSTTModel
+from transcribe.common import utilities
 
 # These packages take seconds to import, so only the engines that need them import them.
 # pylint: disable=import-outside-toplevel
@@ -27,7 +27,7 @@ class FasterWhisperSTTModel(WhisperSTTModel):
     def __init__(self, stt_model_config: dict):     # pylint: disable=super-init-not-called
         if importlib.util.find_spec('faster_whisper') is None:
             raise RuntimeError("faster-whisper is not installed. Run "
-                               "'pip install -r requirements.txt' from app\\transcribe.")
+                               "'pip install -r requirements.txt' in the folder of Transcribe.")
         self.model = stt_model_config['local_transcripton_model_file']
         self.set_lang(stt_model_config['audio_lang'])
         # Its files differ from the ones of openai-whisper.

@@ -7,9 +7,9 @@ from unittest.mock import MagicMock
 
 import customtkinter as ctk
 
-from app.transcribe.desktop.bindings import DesktopCommandBinder
-from app.transcribe.desktop.controller import DesktopController
-from app.transcribe.desktop.view import DesktopViewBuilder
+from transcribe.ui.bindings import DesktopCommandBinder
+from transcribe.ui.controller import DesktopController
+from transcribe.ui.view import DesktopViewBuilder
 
 
 class TestHideTranscript(unittest.TestCase):

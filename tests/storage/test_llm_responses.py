@@ -2,7 +2,7 @@ import unittest
 from sqlalchemy.sql import text
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import sessionmaker
-from app.transcribe.db.llm_responses import LLMResponses
+from transcribe.storage.llm_responses import LLMResponses
 
 
 class TestLLMResponses(unittest.TestCase):

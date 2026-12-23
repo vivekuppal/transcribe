@@ -5,12 +5,12 @@ from __future__ import annotations
 import os
 import subprocess  # nosec
 import tempfile
-from sdk.stt.factory import STTEnum, STTModelFactory
+from transcribe.stt.factory import STTEnum, STTModelFactory
 
-from ..audio_transcriber import DeepgramTranscriber, WhisperCPPTranscriber, WhisperTranscriber
-from ..openai_realtime_transcriber import OpenAIRealtimeTranscriber
+from transcribe.conversation.audio_transcriber import DeepgramTranscriber, WhisperCPPTranscriber, WhisperTranscriber
+from transcribe.conversation.openai_realtime_transcriber import OpenAIRealtimeTranscriber
 
-from tsutils import language, utilities
+from transcribe.common import language, utilities
 
 
 def get_language_code(lang: str) -> str:

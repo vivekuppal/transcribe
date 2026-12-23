@@ -6,22 +6,22 @@ from typing import TYPE_CHECKING
 
 import customtkinter as ctk
 
-from .. import constants
-from ..core.state import AppRuntime
-from .presenter import DesktopPresenter
-from .services import (
+from transcribe.common import constants
+from transcribe.state import AppRuntime
+from transcribe.ui.presenter import DesktopPresenter
+from transcribe.ui.services import (
     ActionLogService,
     BrowserService,
     ConversationInsightsService,
     SettingsService,
     TranscriptIOService,
 )
-from .workflows import DesktopWorkflowService
+from transcribe.ui.workflows import DesktopWorkflowService
 
-from tsutils import app_logging as al
+from transcribe.common import app_logging as al
 
 if TYPE_CHECKING:
-    from ..appui import AppUI
+    from transcribe.ui.appui import AppUI
 
 
 logger = al.get_module_logger(al.UI_LOGGER)

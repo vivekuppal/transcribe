@@ -13,13 +13,13 @@ import urllib.error
 import urllib.request
 from collections import deque
 
-from sdk.streaming_transcriber_models import (
+from transcribe.stt.streaming_transcriber_models import (
     PCM16MonoResampler,
     StreamingSTTModelInterface,
     StreamingTranscriptEvent,
     TranscriptEventKind,
 )
-from tsutils import app_logging as al
+from transcribe.common import app_logging as al
 
 OPENAI_REALTIME_URL = "wss://api.openai.com/v1/realtime"
 TRANSCRIPT_DELTA_EVENT = "conversation.item.input_audio_transcription.delta"

@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 import torch
 
-from app.transcribe.cli import batch
-from sdk.stt import whisper_cpp
+from transcribe.cli import batch
+from transcribe.stt import whisper_cpp
 
 RESULT = {"transcription": [{"offsets": {"from": 0, "to": 900}, "text": " Hello."}]}
 

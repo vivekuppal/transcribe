@@ -3,7 +3,7 @@
 import unittest
 from types import SimpleNamespace
 
-from app.transcribe.desktop.presenter import DesktopPresenter
+from transcribe.ui.presenter import DesktopPresenter
 
 
 class FakeWidget:

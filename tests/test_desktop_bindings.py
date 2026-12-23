@@ -3,7 +3,7 @@
 import unittest
 from types import SimpleNamespace
 
-from app.transcribe.desktop.bindings import DesktopCommandBinder
+from transcribe.ui.bindings import DesktopCommandBinder
 
 
 class FakeButton:

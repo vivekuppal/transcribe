@@ -9,9 +9,9 @@ from unittest.mock import patch
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.pool import StaticPool
 
-from app.transcribe import constants
-from app.transcribe.core import conversation
-from app.transcribe.db.conversation import Conversations
+from transcribe.common import constants
+from transcribe.conversation import conversation
+from transcribe.storage.conversation import Conversations
 
 CONFIG = {
     "General": {

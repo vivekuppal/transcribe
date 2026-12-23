@@ -10,13 +10,13 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from app.transcribe.version import VERSION
-from sdk import nvidia_gpu
-from sdk.stt import gpu, whisper_cpp
-from sdk.stt.whisper_local import WhisperSTTModel
-from tsutils import utilities
+from transcribe.version import VERSION
+from transcribe.stt import nvidia_gpu
+from transcribe.stt import gpu, whisper_cpp
+from transcribe.stt.whisper_local import WhisperSTTModel
+from transcribe.common import utilities
 
-BUILD_FOLDER = Path(__file__).resolve().parents[3] / "build"
+BUILD_FOLDER = Path(__file__).resolve().parents[1] / "build"
 
 
 def load_build_script():
@@ -53,9 +53,10 @@ class TestSettingsOfThePackage(unittest.TestCase):
     PROGRAM = """
 import sys
 sys.frozen, sys.executable, sys.argv = True, sys.argv[1] + "/transcribe.exe", ["transcribe.exe"]
-from tsutils import configuration, utilities
+from transcribe.common import utilities
+from transcribe.config import configuration
 utilities.get_data_path = lambda *_, **__: sys.executable + ".data/"
-import app.transcribe.main as program
+import transcribe.main as program
 configuration.Config._instance = None
 program.create_app_runtime = lambda: None
 program.handle_batch_tasks = lambda args, config: print("engine", config["General"]["stt"]) or True
@@ -64,7 +65,7 @@ program.main()
 
     def test_settings_come_from_the_package_folder_and_not_from_the_current_one(self):
         repository = BUILD_FOLDER.parent
-        parameters = (repository / "app" / "transcribe" / "parameters.yaml").read_text(encoding="utf-8")
+        parameters = (repository / "src" / "transcribe" / "config" / "parameters.yaml").read_text(encoding="utf-8")
         for has_other_settings in (False, True):
             with self.subTest(has_other_settings=has_other_settings), tempfile.TemporaryDirectory() as temporary:
                 package, current = Path(temporary) / "package", Path(temporary) / "current"
@@ -76,7 +77,7 @@ program.main()
                     (current / "parameters.yaml").write_text(parameters, encoding="utf-8")
                     (current / "override.yaml").write_text("General: {stt: whisper.cpp}", encoding="utf-8")
                 result = subprocess.run([sys.executable, "-W", "ignore", "-c", self.PROGRAM, str(package)],
-                                        cwd=current, env={**os.environ, "PYTHONPATH": str(repository)},
+                                        cwd=current, env={**os.environ, "PYTHONPATH": str(repository / "src")},
                                         capture_output=True, text=True, timeout=60, check=False)
                 self.assertIn("engine deepgram", result.stdout, result.stderr)
 
@@ -99,7 +100,7 @@ class TestBuildScript(unittest.TestCase):
         self.assertIn(f"Transcribe {VERSION} (abc1234)", (self.folder / "README.txt").read_text(encoding="utf-8"))
         self.assertEqual((self.folder / "override.yaml").read_bytes(), b"")
         self.assertEqual((self.folder / "parameters.yaml").read_bytes(), b"committed settings")
-        git.assert_called_once_with("show", "HEAD:app/transcribe/parameters.yaml")
+        git.assert_called_once_with("show", "HEAD:src/transcribe/config/parameters.yaml")
 
     def test_package_has_an_empty_override_yaml_and_the_gpu_libraries(self):
         (self.folder / "override.yaml").write_bytes(b"")

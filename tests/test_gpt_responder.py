@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from app.transcribe.gpt_responder import GPTResponder
+from transcribe.llm.gpt_responder import GPTResponder
 
 
 class TestGPTResponderRequestSettings(unittest.TestCase):

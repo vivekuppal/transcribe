@@ -11,10 +11,11 @@ import webbrowser
 import pyperclip
 from wordcloud import WordCloud
 
-from .. import constants
-from ..version import VERSION
+from transcribe.common import constants
+from transcribe.version import VERSION
 
-from tsutils import configuration, utilities
+from transcribe.config import configuration
+from transcribe.common import utilities
 
 
 def describe_version() -> str:

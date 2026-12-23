@@ -3,10 +3,10 @@ import queue
 import tkinter as tk
 import customtkinter as ctk
 
-from .desktop import DesktopCommandBinder, DesktopController, DesktopDisplayManager, DesktopViewBuilder
-from .desktop.services import describe_version
-from .global_vars import AppRuntime, create_app_runtime
-from tsutils import app_logging as al
+from transcribe.ui import DesktopCommandBinder, DesktopController, DesktopDisplayManager, DesktopViewBuilder
+from transcribe.ui.services import describe_version
+from transcribe.state import AppRuntime, create_app_runtime
+from transcribe.common import app_logging as al
 
 
 logger = al.get_module_logger(al.UI_LOGGER)

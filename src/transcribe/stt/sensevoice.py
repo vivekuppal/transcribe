@@ -5,8 +5,8 @@ import re
 import sys
 import wave
 
-from sdk.stt.base import STTModelInterface, segment_from_mapping, single_segment
-from sdk.transcription_result import TranscriptionHypothesis
+from transcribe.stt.base import STTModelInterface, segment_from_mapping, single_segment
+from transcribe.stt.transcription_result import TranscriptionHypothesis
 
 # These packages take seconds to import, so only the engines that need them import them.
 # pylint: disable=import-outside-toplevel

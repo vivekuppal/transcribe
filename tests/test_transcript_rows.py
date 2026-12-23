@@ -5,9 +5,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from app.transcribe.appui import AppUI
-from app.transcribe.desktop.display import DesktopDisplayManager
-from app.transcribe.uicomp.selectable_text import SelectableText
+from transcribe.ui.appui import AppUI
+from transcribe.ui.display import DesktopDisplayManager
+from transcribe.ui.selectable_text import SelectableText
 
 
 class TestTranscriptRows(unittest.TestCase):

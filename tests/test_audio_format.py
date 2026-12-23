@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from sdk import audio_format
-from sdk.audio_recorder import BaseRecorder
+from transcribe.audio import audio_format
+from transcribe.audio.audio_recorder import BaseRecorder
 
 
 def tone(frequency, sample_rate, seconds=1.0, amplitude=16000):

@@ -2,8 +2,8 @@
 
 import unittest
 
-from app.transcribe.live_transcription import LiveTranscriptManager
-from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
+from transcribe.conversation.live_transcription import LiveTranscriptManager
+from transcribe.stt.transcription_result import TranscriptSegment, TranscriptionHypothesis
 
 
 def hypothesis(text, segments=None, start=0.0, end=10.0):

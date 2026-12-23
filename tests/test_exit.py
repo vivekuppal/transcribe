@@ -6,8 +6,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-import custom_speech_recognition as sr
-from app.transcribe.desktop import runtime as desktop_runtime
+import transcribe.audio.speech_recognition as sr
+from transcribe.ui import runtime as desktop_runtime
 
 
 class SilentSpeaker(sr.AudioSource):
