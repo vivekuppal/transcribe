@@ -148,6 +148,8 @@ def add_files(folder: Path, commit: str):
     (folder / "version.txt").write_text(commit, encoding="utf-8")
     (folder / "README.txt").write_text(README.format(version=VERSION, commit=commit), encoding="utf-8")
     shutil.copy2(ROOT / "LICENSE", folder / "LICENSE.txt")
+    (folder / "licenses").mkdir(exist_ok=True)
+    shutil.copy2(ROOT / "src" / "transcribe" / "audio" / "speech_recognition" / "LICENSE.txt", folder / "licenses" / "SpeechRecognition.txt")
     shutil.copytree(ROOT / "bin", folder / "bin", dirs_exist_ok=True)
 
 

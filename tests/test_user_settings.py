@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from transcribe.config import settings as config
 
+REAL_FILE = config.OVERRIDE_FILE
 SETTINGS = b"# my key\r\nOpenAI: {api_key: secret}\r\n"
 
 
@@ -77,6 +78,36 @@ class TestUserSettings(unittest.TestCase):
         self.assertEqual((file, self.old.read_bytes()), (self.old, SETTINGS))
         self.assertIn("Could not move", output)
         self.assertEqual(list(self.new.parent.iterdir()), [self.old])
+
+    def test_old_file_is_used_if_the_new_one_cannot_be_read(self):
+        self.old.write_bytes(SETTINGS)
+        self.new.mkdir()        # reading it raises an OSError, as for a file without permission
+        file, output = self.find_file()
+        self.assertEqual((file, self.old.read_bytes()), (self.old, SETTINGS))
+        self.assertIn("Could not move", output)
+
+    def test_old_file_is_used_if_the_data_folder_cannot_be_created(self):
+        self.old.write_bytes(SETTINGS)
+        with patch.object(config, "OVERRIDE_FILE", self.new.parent / "missing" / "override.yaml"), \
+                patch.object(config.Path, "mkdir", side_effect=PermissionError("no access")):
+            file, output = self.find_file()
+        self.assertEqual((file, self.old.read_bytes()), (self.old, SETTINGS))
+        self.assertIn("Could not move", output)
+
+    def test_import_does_not_create_the_data_folder(self):
+        with patch.object(config.utilities.os, "makedirs") as create:
+            path = Path(config.utilities.get_data_folder("Transcribe"), "override.yaml")
+        create.assert_not_called()
+        self.assertEqual(path, REAL_FILE)
+
+    def test_removed_settings_do_not_come_back(self):
+        self.old.write_bytes(SETTINGS)
+        self.new.write_bytes(b"General: {stt: deepgram}")
+        self.find_file()
+        self.new.write_bytes(b"")       # back to the defaults, see docs/AppConfig.md
+        file, output = self.find_file()
+        self.assertEqual((file, self.new.read_bytes(), self.old.read_bytes()), (self.new, b"", SETTINGS))
+        self.assertIn("not used", output)
 
     def test_package_uses_the_file_next_to_the_program(self):
         with patch.object(config.utilities, "get_package_folder", return_value="C:\\transcribe"), \
