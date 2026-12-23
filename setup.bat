@@ -13,15 +13,18 @@ if errorlevel 1 (
 )
 
 REM Plain "pip install torch" gives a build that cannot use the GPU on Windows.
-REM 2.11.0 is the latest version with a matching TorchAudio, which SenseVoice needs.
 set "TORCH_BUILD="
 for /f %%B in ('python sdk\nvidia_gpu.py') do set "TORCH_BUILD=%%B"
 if not defined TORCH_BUILD (
     echo Could not choose a PyTorch build.
     exit /b 1
 )
-echo Installing PyTorch build: %TORCH_BUILD%
-python -m pip install torch==2.11.0+%TORCH_BUILD% --index-url https://download.pytorch.org/whl/%TORCH_BUILD%
+REM Later versions only have builds for CUDA 13. faster-whisper and whisper.cpp need the libraries of CUDA 12.
+set "TORCH_VERSION=2.14.1"
+REM This is the last version with a build for CUDA 12.8, which RTX 50 series cards need.
+if "%TORCH_BUILD%"=="cu128" set "TORCH_VERSION=2.11.0"
+echo Installing PyTorch %TORCH_VERSION%, build: %TORCH_BUILD%
+python -m pip install torch==%TORCH_VERSION%+%TORCH_BUILD% --index-url https://download.pytorch.org/whl/%TORCH_BUILD%
 if errorlevel 1 (
     echo Could not install PyTorch. See the error above. Python 3.11 to 3.14 is supported.
     exit /b 1
