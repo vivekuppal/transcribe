@@ -5,7 +5,6 @@ from __future__ import annotations
 import queue
 import threading
 
-from .. import interactions
 from ..audio_player import AudioPlayer
 from ..db.app_db import AppDB
 from ..providers.llm import create_responder
@@ -102,13 +101,6 @@ def initiate_app_threads(runtime, config: dict):
         daemon=True,
     )
     audio_response_thread.start()
-
-    host_config_thread = threading.Thread(
-        target=interactions.HostConfig(runtime).host_config_loop,
-        name="HostConfig",
-        daemon=True,
-    )
-    host_config_thread.start()
 
     clear_transcript_thread = threading.Thread(
         target=runtime.transcriber.clear_transcript_data_loop,
