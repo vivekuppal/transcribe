@@ -4,14 +4,14 @@ Transcribe can use OpenAI's `gpt-live-transcribe` model as an optional native st
 
 ## Setup
 
-Install the normal source dependencies with `setup.bat`, then place an OpenAI API key in `app/transcribe/override.yaml`:
+Install the normal source dependencies with `setup.bat`, then place an OpenAI API key in [your `override.yaml`](./AppConfig.md#override-default-config):
 
 ```yaml
 OpenAI:
   api_key: 'YOUR_OPENAI_API_KEY'
 ```
 
-Do not commit `override.yaml`. API billing is separate from a ChatGPT subscription, and the account must have API billing enabled. OpenAI currently lists `gpt-live-transcribe` at **$0.017 per realtime audio minute**; verify the current rate on the [OpenAI model page](https://developers.openai.com/api/docs/models/gpt-live-transcribe) before deployment.
+API billing is separate from a ChatGPT subscription, and the account must have API billing enabled. OpenAI currently lists `gpt-live-transcribe` at **$0.017 per realtime audio minute**; verify the current rate on the [OpenAI model page](https://developers.openai.com/api/docs/models/gpt-live-transcribe) before deployment.
 
 Run from `app/transcribe`:
 

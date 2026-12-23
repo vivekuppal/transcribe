@@ -189,7 +189,7 @@ Run these commands in a PowerShell window with administrator privileges. For any
    setup.bat
    ```
 
-3. (Optional) Provide OpenAI API key in `override.yaml` file in the transcribe directory:
+3. (Optional) Provide OpenAI API key in `override.yaml`. The first start creates this file: `%APPDATA%\viveku\Transcribe\override.yaml`. If you run the code, your settings are there and not in the repository, so you cannot commit them by accident.
 
    Create the following section in `override.yaml` file
    ```yaml

@@ -50,7 +50,7 @@ def create_args() -> argparse.Namespace:
         "--save_api_key",
         action="store",
         default=None,
-        help="Save the API key for accessing OpenAI APIs to override.yaml file.\nSubsequent invocations of the program will not require API key on command line.\nTo not persist the API key use the -k option.",
+        help="Save the API key for accessing OpenAI APIs to your override.yaml file.\nSubsequent invocations of the program will not require API key on command line.\nTo not persist the API key use the -k option.",
     )
     cmd_args.add_argument(
         "-vk",

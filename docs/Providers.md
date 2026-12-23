@@ -5,7 +5,7 @@ Transcribe supports all Providers who are API compatible with OpenAI API specifi
 - Perplexity
 - Together
 
-To choose a specific provider add the following section to `override.yaml` file
+To choose a specific provider add the following section to [your `override.yaml`](./AppConfig.md#override-default-config) file
 
 ```
 OpenAI:
