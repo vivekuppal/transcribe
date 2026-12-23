@@ -46,7 +46,7 @@ class FakeTextbox:
 
     def insert(self, start, text):
         self.insert_calls.append((start, text))
-        self.text = text
+        self.text += text
 
     def see(self, where):
         self.see_calls.append(where)
@@ -80,7 +80,7 @@ class TestDesktopDisplayManager(unittest.TestCase):
             [{"state": "normal"}, {"state": "disabled"}],
         )
         self.assertEqual(self.response_textbox.insert_calls[-1], ("0.0", "response text"))
-        self.assertEqual(self.response_textbox.see_calls, ["end"])
+        self.assertEqual(self.response_textbox.see_calls, ["0.0"])
 
     def test_update_response_ui_writes_response_and_reschedules(self):
         responder = SimpleNamespace(response="assistant response", update_response_interval=lambda value: value)

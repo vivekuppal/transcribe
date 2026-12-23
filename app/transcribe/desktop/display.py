@@ -82,13 +82,18 @@ class DesktopDisplayManager:
         self._show_response(self.ui.response_textbox, response_string)
 
     def _show_response(self, textbox, response: str | None):
-        """Draw a response, unless the textbox already has it. So the user can scroll and select text in it."""
-        if not response or textbox.get("0.0", "end-1c") == response:
+        """Draw a response, unless the textbox already has it. A new response is shown from its start.
+        A response arrives in parts. They are added without scrolling, so the user can read and select text."""
+        shown = textbox.get("0.0", "end-1c")
+        if not response or shown == response:
             return
         textbox.configure(state="normal")
-        self.write_in_textbox(textbox, response)
+        if shown and response.startswith(shown):
+            textbox.insert("end", response[len(shown):])
+        else:
+            self.write_in_textbox(textbox, response)
+            textbox.see("0.0")
         textbox.configure(state="disabled")
-        textbox.see("end")
 
     def close_popup(self):
         """Close the active popup, if present."""
