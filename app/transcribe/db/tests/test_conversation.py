@@ -56,31 +56,6 @@ class TestConversations(unittest.TestCase):
         self.assertEqual(result.Speaker, speaker_name)
         self.assertEqual(result.Text, convo_text)
 
-    def test_get_max_convo_id(self):
-        """Test retrieving the ID of the last conversation entry for a given speaker."""
-        invocation_id = 1
-        spoken_time = datetime.utcnow()
-        speaker_name = "John Doe"
-        convo_text = "This is the latest conversation."
-
-        self.conversations.insert_conversation(
-            invocation_id=invocation_id,
-            spoken_time=spoken_time,
-            speaker_name=speaker_name,
-            convo_text=convo_text
-        )
-
-        max_convo_id = self.conversations.get_max_convo_id(speaker_name, inv_id=invocation_id)
-
-        # Verify retrieval
-        session = self.Session()
-        result = session.get(Conversation, max_convo_id)
-        session.close()
-
-        self.assertIsNotNone(result)
-        self.assertEqual(result.Speaker, speaker_name)
-        self.assertEqual(result.Text, convo_text)
-
     def test_update_conversation(self):
         """Test updating a conversation entry in the Conversations table."""
         invocation_id = 1

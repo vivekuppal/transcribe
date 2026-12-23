@@ -129,24 +129,6 @@ class Conversations:
         convo_id = result.lastrowid
         return convo_id
 
-    def get_max_convo_id(self, speaker: str, inv_id: int) -> int:
-        """
-        Retrieves the ID of the last conversation row inserted in the database for a given speaker.
-
-        Args:
-            speaker (str): The name of the speaker.
-
-        Returns:
-            int: The ID of the last conversation entry for the given speaker.
-        """
-        stmt = text(f'SELECT MAX(Id) FROM {self._table_name} WHERE Speaker = :speaker and InvocationId = :inv_id')
-        with Session(self.engine) as session:
-            result = session.execute(stmt, {'speaker': speaker, 'inv_id': inv_id})
-            convo_id = result.scalar()
-            session.commit()
-
-        return convo_id
-
     def get_convo_id_by_speaker_and_text(self, speaker: str, input_text: str, inv_id: int) -> int:
         """
         Retrieves the ID of the conversation row that matches the given speaker and text.
