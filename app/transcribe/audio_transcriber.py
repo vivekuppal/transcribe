@@ -1,5 +1,6 @@
 """Encapsulates all Speech to Text functionality
 """
+import contextlib
 import queue
 import time
 import threading
@@ -26,6 +27,54 @@ BYTES_PER_SECOND = audio_format.SAMPLE_RATE * audio_format.SAMPLE_WIDTH * audio_
 logger = al.get_module_logger(al.TRANSCRIBER_LOGGER)
 
 
+class _AudioSource:
+    """Audio waiting to be transcribed, and the current phrase, of the microphone or the speaker.
+
+    A worker thread owns the source. The lock is for clearing, which happens on other threads.
+    """
+
+    def __init__(self):
+        self.queue = queue.Queue()      # (audio, time spoken), as captured
+        self.lock = threading.Lock()
+        self.cleared_at = None          # audio captured before this time (UTC) is ignored
+        self._reset()
+
+    def _reset(self):
+        self.audio = bytes()            # rolling window of the current phrase
+        self.start_seconds = 0.0        # position of the window in the phrase
+        self.pending_bytes = 0          # audio at the end of the window that was never transcribed
+        self.phrase_time = None         # when the current phrase was first spoken
+        self.last_spoken = None
+        self.new_phrase = True          # the current phrase has no transcript row yet
+
+    def clear(self, cleared_at: datetime.datetime):
+        """Forget all audio captured until now. The caller holds the lock."""
+        self.cleared_at = cleared_at
+        self._reset()
+
+    def starts_new_phrase(self, time_spoken: datetime.datetime) -> bool:
+        """Whether audio follows a pause that is long enough to start a new phrase."""
+        last_spoken = self.last_spoken      # a clear on another thread can reset it at any time
+        return last_spoken is None or time_spoken - last_spoken > datetime.timedelta(seconds=PHRASE_TIMEOUT)
+
+    def add(self, audio: bytes, time_spoken: datetime.datetime, window_bytes: int):
+        """Append captured audio and trim it to the rolling window."""
+        with self.lock:
+            if self.cleared_at is not None and time_spoken <= self.cleared_at:
+                return
+            if self.starts_new_phrase(time_spoken):
+                self._reset()
+                self.phrase_time = time_spoken
+            self.last_spoken = time_spoken
+            self.audio += audio
+            self.pending_bytes += len(audio)
+
+            trim_bytes = len(self.audio) - window_bytes
+            if window_bytes > 0 and trim_bytes > 0:
+                self.audio = self.audio[trim_bytes:]
+                self.start_seconds += trim_bytes / BYTES_PER_SECOND
+
+
 class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
 
     def __init__(self, mic_source, speaker_source, model,
@@ -39,15 +88,15 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
         # self.transcript_data = {"You": [], "Speaker": []}
         self.transcript_changed_event = threading.Event()
         self.stt_model = model
-        # Same mutex is used for all audio sources. In case locking becomes an issue, can consider
-        # using separate mutex for each audio source
-        self.mutex = threading.Lock()
+        # Local engines handle one request at a time. Others can serve both sources at once.
+        self._model_lock = contextlib.nullcontext() if model.supports_concurrent_requests else threading.Lock()
         self.config = config
         general_config = self.config.get("General", {})
         self.live_transcript_manager = LiveTranscriptManager(config=config)
-        self.live_transcription_window_seconds = float(
+        window_seconds = float(
             general_config.get("live_transcription_window_seconds", DEFAULT_WINDOW_SECONDS)
         )
+        self._window_bytes = int(window_seconds * audio_format.SAMPLE_RATE) * audio_format.SAMPLE_WIDTH
         self.live_transcription_audio_context_seconds = float(
             general_config.get("live_transcription_audio_context_seconds", DEFAULT_AUDIO_CONTEXT_SECONDS)
         )
@@ -57,19 +106,7 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
             self.config['General']['clear_transcript_interval_seconds']
         # Determines if transcription is enabled for the application. By default it is enabled.
         self.transcribe = True
-        self.audio_sources_properties = {
-            name: {
-                "last_sample": bytes(),  # 16 kHz mono 16-bit PCM
-                "buffer_start_seconds": 0.0,
-                # Timestamp (UTC) for when the last transcribed audio record was put in queue
-                "last_spoken": None,
-                # bool
-                "new_phrase": True,
-                # mutex
-                "mutex": self.mutex
-            }
-            for name in (constants.PERSONA_YOU, constants.PERSONA_SPEAKER)
-        }
+        self._sources = {name: _AudioSource() for name in (constants.PERSONA_YOU, constants.PERSONA_SPEAKER)}
         self.conversation = convo
 
     def set_source_properties(self, mic_source=None, speaker_source=None):
@@ -92,117 +129,96 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
         """File/window transcribers own no persistent provider resources."""
 
     def transcribe_audio_queue(self, audio_queue: queue.Queue):
-        """Transcribe data from audio sources. In this case we have 2 sources, microphone, speaker.
+        """Hand captured audio to one worker per source, so that a slow transcription of
+        the speaker does not hold back the microphone, or the other way round.
         Args:
-          audio_queue: queue object with reference to audio files
+          audio_queue: queue object with captured audio of all sources
         """
         logger.info(self.__class__.__name__)
+        for name in self._sources:
+            threading.Thread(target=self._transcribe_source, args=(name,),
+                             name=f"Transcribe {name}", daemon=True).start()
         while True:
             who_spoke, data, time_spoken = audio_queue.get()
-            logger.info(f'Transcribe Audio Queue. Current time: {datetime.datetime.utcnow()} '
-                        f'- Time Spoken: {time_spoken} by : {who_spoke}, queue_backlog - '
-                        f'{audio_queue.qsize()}')
-            self._update_last_sample_and_phrase_status(who_spoke, data, time_spoken)
-            source_info = self.audio_sources_properties[who_spoke]
+            self._sources[who_spoke].queue.put((data, time_spoken))
 
-            text = ''
-            update_previous = None
-            try:
-                if self.transcribe:
-                    with duration.Duration('Transcription (Speech to Text)', screen=False):
-                        logger.info(f'{datetime.datetime.now()} - Begin transcription')
-                        response = self.stt_model.transcribe_pcm(source_info["last_sample"])
-                        raw_text = self.stt_model.process_response(response)
-                        if raw_text != '':
-                            audio_start_seconds, audio_end_seconds = \
-                                self._get_audio_window_seconds(source_info)
-                            hypothesis = self.stt_model.normalize_response(
-                                response,
-                                audio_start_seconds=audio_start_seconds,
-                                audio_end_seconds=audio_end_seconds,
-                            )
-                            live_update = self.live_transcript_manager.process_hypothesis(
-                                speaker=who_spoke,
-                                hypothesis=hypothesis,
-                                new_phrase=source_info["new_phrase"],
-                            )
-                            text = live_update.text if live_update.changed else ''
-                            update_previous = live_update.update_previous
+    def _transcribe_source(self, who_spoke: str):
+        """Transcribe one source. Audio that arrived during a request goes into the next one
+        together, so the delay does not grow when transcription is slower than speech."""
+        source = self._sources[who_spoke]
+        while True:
+            waiting = [source.queue.get()]
+            with contextlib.suppress(queue.Empty):
+                while True:
+                    waiting.append(source.queue.get_nowait())
+            logger.info(f'{who_spoke}: {len(waiting)} audio records waiting')
 
-                        logger.info(f'{datetime.datetime.utcnow()} = Transcribed text: {text}')
-                        logger.info(f'{datetime.datetime.utcnow()} - End transcription')
+            for data, time_spoken in waiting:
+                if not self.transcribe:
+                    continue
+                if source.starts_new_phrase(time_spoken) or self._is_request_full(source, data):
+                    self._transcribe_pending(who_spoke)
+                source.add(data, time_spoken, self._window_bytes)
+            self._transcribe_pending(who_spoke)
 
-            except Exception as exception:
-                print(exception)
+    def _is_request_full(self, source: _AudioSource, data: bytes) -> bool:
+        """Whether more audio would leave too little of the window for text that was already seen.
+        New text is joined to the existing text where the two overlap."""
+        return 0 < self._window_bytes < 2 * (source.pending_bytes + len(data))
 
-            if text != '' and text.lower() != 'you':
-                self.update_transcript(
-                    who_spoke,
-                    text,
-                    time_spoken,
-                    update_previous=update_previous,
+    def _transcribe_pending(self, who_spoke: str):
+        """Transcribe the current phrase if it has audio that was never transcribed."""
+        source = self._sources[who_spoke]
+        with source.lock:
+            if not self.transcribe or source.pending_bytes == 0:
+                return
+            source.pending_bytes = 0
+            audio = source.audio
+            start_seconds = source.start_seconds
+            cleared_at = source.cleared_at
+
+        try:
+            with self._model_lock, duration.Duration('Transcription (Speech to Text)', screen=False):
+                response = self.stt_model.transcribe_pcm(audio)
+            if not response or not self.stt_model.process_response(response):
+                return
+            hypothesis = self.stt_model.normalize_response(
+                response,
+                audio_start_seconds=start_seconds,
+                audio_end_seconds=start_seconds + len(audio) / BYTES_PER_SECOND,
+            )
+            # The lock is held until the text is written, so a clear cannot happen in between.
+            with source.lock:
+                if source.cleared_at != cleared_at:
+                    return
+                live_update = self.live_transcript_manager.process_hypothesis(
+                    speaker=who_spoke,
+                    hypothesis=hypothesis,
+                    new_phrase=source.new_phrase,
                 )
-                self.transcript_changed_event.set()
+                logger.info(f'{who_spoke}: transcribed text: {live_update.text}')
+                if not live_update.changed or live_update.text.lower() == 'you':
+                    return
+                self.update_transcript(who_spoke, live_update.text, source.phrase_time,
+                                       update_previous=live_update.update_previous)
+                source.new_phrase = False
+            self.transcript_changed_event.set()
+        except Exception as exception:  # pylint: disable=broad-except
+            # The worker has to survive, or this source would stay silent.
+            print(exception)
 
-    def _update_last_sample_and_phrase_status(self, who_spoke, data, time_spoken):
-        logger.info(AudioTranscriber._update_last_sample_and_phrase_status.__name__)
-        if not self.transcribe:
-            return
-        source_info = self.audio_sources_properties[who_spoke]
-
-        with source_info["mutex"]:
-            # time_spoken - when current audio record was put into the queue (utc)
-            if source_info["last_spoken"] and time_spoken - source_info["last_spoken"] \
-                    > datetime.timedelta(seconds=PHRASE_TIMEOUT):
-                source_info["last_sample"] = bytes()
-                source_info["buffer_start_seconds"] = 0.0
-                source_info["new_phrase"] = True
-            else:
-                source_info["new_phrase"] = False
-
-            source_info["last_sample"] += data
-            self._trim_audio_buffer_locked(source_info)
-            source_info["last_spoken"] = time_spoken
-
-    def _trim_audio_buffer_locked(self, source_info: dict):
-        """Trim retained audio to the configured rolling live transcription window."""
-        max_bytes = int(self.live_transcription_window_seconds * BYTES_PER_SECOND)
-        max_bytes -= max_bytes % audio_format.SAMPLE_WIDTH
-        if max_bytes <= 0 or len(source_info["last_sample"]) <= max_bytes:
-            return
-
-        trim_bytes = len(source_info["last_sample"]) - max_bytes
-        source_info["last_sample"] = source_info["last_sample"][trim_bytes:]
-        source_info["buffer_start_seconds"] += trim_bytes / BYTES_PER_SECOND
-
-    def _get_audio_window_seconds(self, source_info: dict) -> tuple[float, float]:
-        """Return the retained audio window boundaries in source-relative seconds."""
-        with source_info["mutex"]:
-            start_seconds = float(source_info.get("buffer_start_seconds", 0.0))
-            duration_seconds = len(source_info["last_sample"]) / BYTES_PER_SECOND
-            return start_seconds, start_seconds + duration_seconds
-
-    def update_transcript(self, who_spoke, text, time_spoken, update_previous=None):
+    def update_transcript(self, who_spoke, text, time_spoken, update_previous: bool):
         """Update transcript with new data
         Args:
         who_spoke: Person this audio is attributed to
         text: Actual spoken words
         time_spoken: Time at which audio was taken, relative to start time
+        update_previous: Replace the latest row of this person instead of adding one
         """
-        source_info = self.audio_sources_properties[who_spoke]
-        if update_previous is None:
-            update_previous = not source_info["new_phrase"]
-
-        # if source_info["new_phrase"] or len(transcript) == 0:
-        if not update_previous:
-            self.conversation.update_conversation(persona=who_spoke,
-                                                  time_spoken=time_spoken,
-                                                  text=text)
-        else:
-            self.conversation.update_conversation(persona=who_spoke,
-                                                  time_spoken=time_spoken,
-                                                  text=text,
-                                                  update_previous=True)
+        self.conversation.update_conversation(persona=who_spoke,
+                                              time_spoken=time_spoken,
+                                              text=text,
+                                              update_previous=update_previous)
 
     def get_transcript(self, length: int = 0):
         """Get the audio transcript
@@ -231,30 +247,24 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
     def clear_transcriber_context(self, audio_queue: queue.Queue):
         """Reset the transcriber
         Args:
-          textbox: textbox to be updated
-          text: updated text
-    """
-        with self.mutex:
-            # This method can be invoked from 2 different contexts.
-            # Mutex ensures integrity of data for race conditions.
-            logger.info(AudioTranscriber.clear_transcriber_context.__name__)
-            self.clear_transcript_data()
-            with audio_queue.mutex:
-                audio_queue.queue.clear()
+          audio_queue: queue object with captured audio. It needs no change, because
+                       audio captured before the reset is ignored.
+        """
+        del audio_queue
+        logger.info(AudioTranscriber.clear_transcriber_context.__name__)
+        self.clear_transcript_data()
 
     def clear_transcript_data(self):
         """Clears all internal data associated with the transcript
         """
-        self.audio_sources_properties["You"]["last_sample"] = bytes()
-        self.audio_sources_properties["Speaker"]["last_sample"] = bytes()
-        self.audio_sources_properties["You"]["buffer_start_seconds"] = 0.0
-        self.audio_sources_properties["Speaker"]["buffer_start_seconds"] = 0.0
-
-        self.audio_sources_properties["You"]["new_phrase"] = True
-        self.audio_sources_properties["Speaker"]["new_phrase"] = True
-        self.live_transcript_manager.clear()
-
-        self.conversation.clear_conversation_data()
+        with contextlib.ExitStack() as locks:
+            for source in self._sources.values():
+                locks.enter_context(source.lock)
+            cleared_at = datetime.datetime.utcnow()
+            for source in self._sources.values():
+                source.clear(cleared_at)
+            self.live_transcript_manager.clear()
+            self.conversation.clear_conversation_data()
 
 
 class WhisperTranscriber(AudioTranscriber):
