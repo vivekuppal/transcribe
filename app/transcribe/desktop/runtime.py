@@ -17,7 +17,9 @@ from tsutils import utilities
 
 def initialize_desktop_runtime(runtime, config: dict):
     """Initialize the desktop runtime state without launching the UI."""
-    ensure_ffmpeg_available()
+    if config["General"]["stt"].lower() == "sensevoice":
+        # SenseVoice may use ffmpeg to read audio. Other engines do not need it for live audio.
+        ensure_ffmpeg_available()
     initiate_db(runtime)
     if config["General"]["stt"].lower() == "openai-realtime":
         max_chunks = max(2, int(config.get("OpenAIRealtime", {}).get("max_raw_audio_chunks", 240)))

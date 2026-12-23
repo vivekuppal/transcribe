@@ -4,6 +4,7 @@ import datetime
 import json
 import re
 import subprocess
+import tempfile
 import wave
 from enum import Enum
 from abc import abstractmethod
@@ -11,6 +12,7 @@ import openai
 import whisper
 import torch
 from deepgram import (DeepgramClient, FileSource, PrerecordedOptions)
+from sdk import audio_format
 from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
 from tsutils import utilities
 # import pprint
@@ -60,6 +62,18 @@ class STTModelFactory:
 class STTModelInterface:
     """Interface all Speech To Text Models must adhere to
     """
+
+    def transcribe_pcm(self, pcm: bytes):
+        """Get transcription of 16 kHz mono 16-bit PCM.
+
+        This default is for engines that only read files. Engines that accept
+        audio from memory override it.
+        """
+        # The folder also collects files an engine writes next to its input.
+        with tempfile.TemporaryDirectory() as folder:
+            wav_file_path = os.path.join(folder, "audio.wav")
+            audio_format.write_wav(wav_file_path, pcm)
+            return self.get_transcription(wav_file_path)
 
     @abstractmethod
     def get_transcription(self, wav_file_path: str):
@@ -317,16 +331,24 @@ class WhisperSTTModel(STTModelInterface):
     def get_transcription(self, wav_file_path) -> dict:
         """Get transcription from the provided audio file
         """
+        return self._transcribe(wav_file_path)
+
+    def transcribe_pcm(self, pcm: bytes) -> dict:
+        """Get transcription of 16 kHz mono 16-bit PCM, without a file or ffmpeg."""
+        return self._transcribe(audio_format.to_float32(pcm))
+
+    def _transcribe(self, audio) -> dict:
+        """Transcribe a file path or an array of 16 kHz samples."""
         try:
             # For translation provide a decode_option for task=translate
             # options = {}
             # options['task'] = 'translate'
-            result = self.audio_model.transcribe(wav_file_path,
+            result = self.audio_model.transcribe(audio,
                                                  fp16=False,
                                                  language=self.lang,
                                                  temperature=0)
         except Exception as exception:
-            print('WhisperSTTModel:get_transcription - Encountered error')
+            print('WhisperSTTModel - Encountered error')
             print(exception)
             return ''
         # print('-----------------------------------------------------------------------------')
@@ -411,15 +433,21 @@ class APIWhisperSTTModel(STTModelInterface):
     def get_transcription(self, wav_file_path) -> dict:
         """Get transcription from the provided audio file
         """
+        with open(wav_file_path, "rb") as audio_file:
+            return self._transcribe(audio_file)
+
+    def transcribe_pcm(self, pcm: bytes) -> dict:
+        """Get transcription of 16 kHz mono 16-bit PCM"""
+        return self._transcribe(("audio.wav", audio_format.to_wav(pcm)))
+
+    def _transcribe(self, file) -> dict:
+        """Upload an open file, or a (name, contents) pair."""
         try:
-            with open(wav_file_path, "rb") as audio_file:
-                result = self.stt_client.audio.transcriptions.create(model='whisper-1', file=audio_file)
+            return self.stt_client.audio.transcriptions.create(model='whisper-1', file=file)
         except Exception as exception:
             print('Exception in transcribing audio using whisper API.')
             print(exception)
             return ''
-
-        return result
 
     def process_response(self, response) -> str:
         """
@@ -616,10 +644,16 @@ class DeepgramSTTModel(STTModelInterface):
     def get_transcription(self, wav_file_path: str):
         """Get text using STT
         """
-        try:
-            with open(wav_file_path, "rb") as audio_file:
-                buffer_data = audio_file.read()
+        with open(wav_file_path, "rb") as audio_file:
+            return self._transcribe(audio_file.read())
 
+    def transcribe_pcm(self, pcm: bytes):
+        """Get transcription of 16 kHz mono 16-bit PCM"""
+        return self._transcribe(audio_format.to_wav(pcm))
+
+    def _transcribe(self, buffer_data: bytes):
+        """Send the contents of an audio file to Deepgram."""
+        try:
             payload: FileSource = {
                 "buffer": buffer_data
                 }
@@ -632,12 +666,7 @@ class DeepgramSTTModel(STTModelInterface):
                 paragraphs=True,
                 detect_language=True)
 
-            response = self.audio_model.listen.prerecorded.v("1").transcribe_file(payload, options)
-            # This is not necessary and just a debugging aid
-            with open('logs/deep.json', mode='a', encoding='utf-8') as deep_log:
-                deep_log.write(response.to_json(indent=4))
-
-            return response
+            return self.audio_model.listen.prerecorded.v("1").transcribe_file(payload, options)
         except Exception as exception:
             print(exception)
 

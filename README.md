@@ -171,7 +171,7 @@ Follow below steps to run transcribe on your local machine.
 - Python >=3.11.0
 - (Optional) An OpenAI API key (set up a paid [OpenAI account](https://platform.openai.com/))
 - Windows OS (Not tested on others)
-- FFmpeg
+- FFmpeg, to transcribe audio files or to use SenseVoice. Live transcription with other engines does not need it.
 
 Steps to install FFmpeg on your system.
 
