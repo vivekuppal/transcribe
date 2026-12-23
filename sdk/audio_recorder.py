@@ -6,6 +6,7 @@ import time
 import wave
 from datetime import datetime
 from abc import abstractmethod
+from types import SimpleNamespace
 
 import pyaudiowpatch as pyaudio
 import custom_speech_recognition as sr
@@ -96,6 +97,7 @@ def print_detailed_audio_info(print_func=print):
 class BaseRecorder:
     """Base class for Speaker, Microphone classes
     """
+    available = True
 
     def __init__(self, source, source_name, audio_file_name: str = None):
         logger.info(BaseRecorder.__name__)
@@ -148,6 +150,8 @@ class BaseRecorder:
         logger.info(BaseRecorder.adjust_for_noise.__name__)
         print(f"[INFO] Adjusting for ambient noise from {device_name}. {msg}")
         with self.source:
+            if self.source.stream is None:      # the reason is already printed
+                raise OSError(f"{device_name} could not be opened")
             self.recorder.adjust_for_ambient_noise(self.source)
         print(f"[INFO] Completed ambient noise adjustment for {device_name}.")
 
@@ -171,6 +175,12 @@ class BaseRecorder:
                                                        callback=record_callback,
                                                        phrase_time_limit=self.config['General']['transcript_audio_duration_seconds'])
         return stop_func
+
+    def wait_until_open(self, timeout: float = 2):
+        """Wait until the device is open, after record_audio. Gives up if that takes too long."""
+        deadline = time.monotonic() + timeout
+        while self.source.stream is None and time.monotonic() < deadline:
+            time.sleep(0.01)
 
     def _record_audio_continuously(self, audio_queue: queue.Queue):
         """Capture raw PCM blocks continuously for persistent streaming providers."""
@@ -254,12 +264,20 @@ class BaseRecorder:
 class MicRecorder(BaseRecorder):
     """Encapsultes the Microphone device audio input
     """
-    def __init__(self, source_name='You', audio_file_name: str = None):
-        self.source = sr.Microphone(sample_rate=16000)
-        self.device_index = self.source.device_index
+    def __init__(self, source_name='You', audio_file_name: str = None, device_index: int = None):
+        """device_index: Use this device instead of the default one"""
+        self.device_index = device_index
         self.device_info = None
-        super().__init__(source=self.source, source_name=source_name, audio_file_name=audio_file_name)
-        self.adjust_for_noise("Default Mic", "Please make some noise from the Default Mic...")
+        if device_index is None:
+            source, name = sr.Microphone(sample_rate=16000), "Default Mic"
+        else:
+            with pyaudio.PyAudio() as py_audio:
+                self.device_info = py_audio.get_device_info_by_index(device_index)
+            source, name = sr.Microphone(device_index=device_index,
+                                         sample_rate=int(self.device_info["defaultSampleRate"])), "chosen Mic"
+            print(f'[INFO] Listening to sound from Microphone: {self.get_name()} ')
+        super().__init__(source=source, source_name=source_name, audio_file_name=audio_file_name)
+        self.adjust_for_noise(name, f"Please make some noise from the {name}...")
 
 #    def __init__(self):
 #        logger.info(MicRecorder.__name__)
@@ -286,53 +304,34 @@ class MicRecorder(BaseRecorder):
     def get_name(self):
         return f'#{self.device_index} - {self.device_info["name"]}'
 
-    def set_device(self, index: int):
-        """Set active device based on index.
-        """
-        logger.info(MicRecorder.set_device.__name__)
-        with pyaudio.PyAudio() as py_audio:
-            self.device_index = index
-            mic = py_audio.get_device_info_by_index(self.device_index)
-
-        # Stop the current stream
-        if self.stop_record_func is not None:
-            self.stop_record_func(wait_for_stop=False)
-            time.sleep(2)
-        self.device_info = mic
-        self.source = sr.Microphone(device_index=mic["index"],
-                                    sample_rate=int(mic["defaultSampleRate"]),
-                                    channels=1
-                                    )
-
-        print(f'[INFO] Listening to sound from Microphone: {self.get_name()} ')
-        self.adjust_for_noise("Mic", "Please make some noise from the chosen Mic...")
-
 
 class SpeakerRecorder(BaseRecorder):
     """Encapsultes the Speaer device audio input
     """
-    def __init__(self, source_name='Speaker', audio_file_name: str = None):
+    def __init__(self, source_name='Speaker', audio_file_name: str = None, device_index: int = None):
+        """device_index: Use this device instead of the default one"""
         logger.info(SpeakerRecorder.__name__)
         with pyaudio.PyAudio() as p:
-            wasapi_inf = p.get_host_api_info_by_type(pyaudio.paWASAPI)
-            self.device_index = wasapi_inf["defaultOutputDevice"]
-            default_speakers = p.get_device_info_by_index(self.device_index)
+            if device_index is None:
+                device_index = p.get_host_api_info_by_type(pyaudio.paWASAPI)["defaultOutputDevice"]
+            self.device_index = device_index
+            speakers = p.get_device_info_by_index(device_index)
 
-            if not default_speakers["isLoopbackDevice"]:
+            if not speakers["isLoopbackDevice"]:
                 for loopback in p.get_loopback_device_info_generator():
-                    if default_speakers["name"] in loopback["name"]:
-                        default_speakers = loopback
+                    if speakers["name"] in loopback["name"]:
+                        speakers = loopback
                         break
                 else:
-                    print("[ERROR] No loopback device found.")
+                    raise OSError(f'No loopback device found for {speakers["name"]}')
 
-        self.device_info = default_speakers
+        self.device_info = speakers
 
         source = sr.Microphone(speaker=True,
-                               device_index=default_speakers["index"],
-                               sample_rate=int(default_speakers["defaultSampleRate"]),
+                               device_index=speakers["index"],
+                               sample_rate=int(speakers["defaultSampleRate"]),
                                chunk_size=pyaudio.get_sample_size(pyaudio.paInt16),
-                               channels=default_speakers["maxInputChannels"])
+                               channels=speakers["maxInputChannels"])
         super().__init__(source=source, source_name=source_name, audio_file_name=audio_file_name)
         print(f'[INFO] Listening to sound from Speaker: {self.get_name()} ')
         # On some devices, speaker adjustment is very slow unless some noise is
@@ -344,37 +343,44 @@ class SpeakerRecorder(BaseRecorder):
     def get_name(self):
         return f'#{self.device_index} - {self.device_info["name"]}'
 
-    def set_device(self, index: int):
-        """Set active device based on index.
-        """
-        logger.info(SpeakerRecorder.set_device.__name__)
-        with pyaudio.PyAudio() as p:
-            self.device_index = index
-            speakers = p.get_device_info_by_index(self.device_index)
 
-            if not speakers["isLoopbackDevice"]:
-                for loopback in p.get_loopback_device_info_generator():
-                    if speakers["name"] in loopback["name"]:
-                        speakers = loopback
-                        break
-                else:
-                    print("[ERROR] No loopback device found.")
+class MissingRecorder(BaseRecorder):
+    """Takes the place of a microphone or speaker that cannot be used. It never has audio."""
+    available = False
 
-        # Stop the current stream
-        if self.stop_record_func is not None:
-            self.stop_record_func(wait_for_stop=False)
-            time.sleep(2)
+    def __init__(self, source_name: str):   # pylint: disable=super-init-not-called
+        self.source_name = source_name
+        self.source = SimpleNamespace(SAMPLE_RATE=16000, SAMPLE_WIDTH=2, channels=1, stream=None)
+        self.enabled = False
+        self.stop_record_func = None
+        self.audio_file_name = None
 
-        self.device_info = speakers
-        self.source = sr.Microphone(speaker=True,
-                                    device_index=speakers["index"],
-                                    sample_rate=int(speakers["defaultSampleRate"]),
-                                    chunk_size=pyaudio.get_sample_size(pyaudio.paInt16),
-                                    channels=speakers["maxInputChannels"])
+    def get_name(self):
+        return f'No device for {self.source_name}'
 
-        print(f'[INFO] Listening to sound from Speaker: {self.get_name()}')
-        # self.adjust_for_noise("Speaker",
-        #                       f"Please play sound from selected Speakers {self.get_name()}...")
+    def record_audio(self, audio_queue: queue.Queue):
+        return lambda wait_for_stop=True: None
+
+    def wait_until_open(self, timeout: float = 2):
+        """There is nothing to wait for."""
+
+
+def open_recorder(recorder_class, device: str, source_name: str, audio_file_name: str,
+                  device_index: int = None) -> BaseRecorder:
+    """Open a microphone or speaker. If the chosen device cannot be used, the default one is opened.
+    If that is not possible either, the program continues without it.
+    Args:
+      device: What to call the device in messages
+      device_index: Device to use instead of the default one
+    """
+    for index in ([] if device_index is None else [device_index]) + [None]:
+        try:
+            return recorder_class(source_name=source_name, audio_file_name=audio_file_name, device_index=index)
+        except Exception as exception:  # pylint: disable=broad-except
+            name = f'default {device}' if index is None else f'{device} with index {index}'
+            print(f'[WARNING] Cannot use the {name}: {exception}')
+    print(f'[WARNING] Continuing without a {device}. Connect one and start again to use it.')
+    return MissingRecorder(source_name)
 
 
 if __name__ == "__main__":

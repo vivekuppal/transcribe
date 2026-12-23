@@ -7,6 +7,7 @@ import queue
 import datetime
 from typing import TYPE_CHECKING
 
+from .. import constants
 from .conversation import Conversation
 
 from tsutils import task_queue, utilities
@@ -22,8 +23,8 @@ class AppRuntime:
     """Explicit runtime state for a single application instance."""
 
     audio_queue: queue.Queue = None
-    user_audio_recorder: ar.MicRecorder = None
-    speaker_audio_recorder: ar.SpeakerRecorder = None
+    user_audio_recorder: ar.BaseRecorder = None
+    speaker_audio_recorder: ar.BaseRecorder = None
     audio_player_var: "AudioPlayer" = None
     transcriber: "TranscriberInterface" = None
     responder = None
@@ -84,18 +85,19 @@ class AppRuntime:
 
     def initiate_audio_devices(self, config: dict):
         """Initialize the active microphone and speaker devices."""
-        print("[INFO] Using default microphone.")
-        data_dir = utilities.get_data_path(app_name="Transcribe")
-        self.user_audio_recorder = ar.MicRecorder(audio_file_name=f"{data_dir}/logs/mic.wav")
-        if not config["General"]["disable_mic"] and config["General"]["mic_device_index"] != -1:
-            print("[INFO] Override default microphone with device specified in parameters file.")
-            self.user_audio_recorder.set_device(index=int(config["General"]["mic_device_index"]))
+        logs = f"{utilities.get_data_path(app_name='Transcribe')}/logs"
+        general = config["General"]
 
-        print("[INFO] Using default speaker.")
-        self.speaker_audio_recorder = ar.SpeakerRecorder(audio_file_name=f"{data_dir}/logs/speaker.wav")
-        if not config["General"]["disable_speaker"] and config["General"]["speaker_device_index"] != -1:
-            print("[INFO] Override default speaker with device specified in parameters file.")
-            self.speaker_audio_recorder.set_device(index=int(config["General"]["speaker_device_index"]))
+        def chosen_index(device: str):
+            index = int(general[f"{device}_device_index"])
+            return None if index == -1 or general[f"disable_{device}"] else index
+
+        self.user_audio_recorder = ar.open_recorder(
+            ar.MicRecorder, "microphone", source_name=constants.PERSONA_YOU,
+            audio_file_name=f"{logs}/mic.wav", device_index=chosen_index("mic"))
+        self.speaker_audio_recorder = ar.open_recorder(
+            ar.SpeakerRecorder, "speaker", source_name=constants.PERSONA_SPEAKER,
+            audio_file_name=f"{logs}/speaker.wav", device_index=chosen_index("speaker"))
 
     def set_read_response(self, value: bool):
         """Signal that the current response should be read aloud."""

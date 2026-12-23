@@ -7,6 +7,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import torch
+
 from sdk import nvidia_gpu
 from sdk import transcriber_models as tm
 
@@ -14,8 +16,8 @@ from sdk import transcriber_models as tm
 class TestGpuStatus(unittest.TestCase):
     def status(self, available, cuda_build, gpu_present):
         output = io.StringIO()
-        with patch.object(tm.torch.cuda, "is_available", return_value=available), \
-                patch.object(tm.torch.version, "cuda", cuda_build), \
+        with patch.object(torch.cuda, "is_available", return_value=available), \
+                patch.object(torch.version, "cuda", cuda_build), \
                 patch.object(tm.nvidia_gpu, "is_present", return_value=gpu_present), \
                 contextlib.redirect_stdout(output):
             tm.print_gpu_status()

@@ -63,11 +63,17 @@ class DesktopController:
 
     def set_audio_device_menus(self):
         """Apply configured audio-device startup state to the UI."""
-        if self.config["General"]["disable_speaker"]:
+        if not self.global_vars.speaker_audio_recorder.available:
+            self.global_vars.transcriber.set_source_enabled(constants.PERSONA_SPEAKER, False)
+            self.presenter.set_speaker_missing()
+        elif self.config["General"]["disable_speaker"]:
             print("[INFO] Disabling Speaker")
             self.enable_disable_speaker()
 
-        if self.config["General"]["disable_mic"]:
+        if not self.global_vars.user_audio_recorder.available:
+            self.global_vars.transcriber.set_source_enabled(constants.PERSONA_YOU, False)
+            self.presenter.set_microphone_missing()
+        elif self.config["General"]["disable_mic"]:
             print("[INFO] Disabling Microphone")
             self.enable_disable_microphone()
 

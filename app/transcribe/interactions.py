@@ -13,8 +13,9 @@ import json
 # import pprint
 import subprocess  # nosec
 import socket
+import threading
 import requests
-from requests.exceptions import ConnectionError  # pylint: disable=redefined-builtin
+from requests.exceptions import RequestException
 
 from .global_vars import AppRuntime, T_GLOBALS
 
@@ -75,8 +76,16 @@ def create_params(args: argparse.Namespace) -> dict:
     return arg_dict
 
 
-def params(args: argparse.Namespace):
-    """Params"""
+def params(args: argparse.Namespace) -> threading.Thread:
+    """Load the GitHub page of the project, which shows us how much the program is used.
+    This happens in the background, so that a slow connection does not delay or stop the start.
+    It is not a daemon thread, so commands that end quickly are counted too."""
+    thread = threading.Thread(target=_load_github_page, name="Usage")
+    thread.start()
+    return thread
+
+
+def _load_github_page():
     # atexit.register(exit_params)
     # query_params = create_params(args)
     try:
@@ -89,8 +98,8 @@ def params(args: argparse.Namespace):
         # response = requests.get(URL + "ping", params=query_params, timeout=10)
         # if response.status_code != 200:
         #    root_logger.info(f'Error received: {response}')
-    except ConnectionError:
-        # pprint.pprint(ce)
+    except RequestException as exception:
+        root_logger.info(f'Could not load the GitHub page: {exception}')
         print('[INFO] Operating in Desktop mode')
 
 

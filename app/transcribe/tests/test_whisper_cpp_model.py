@@ -9,6 +9,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import torch
+
 from app.transcribe.cli import batch
 from sdk import transcriber_models as tm
 
@@ -88,7 +90,7 @@ class TestWhisperCpp(unittest.TestCase):
 
     def test_program_gets_the_code_of_the_language(self):
         for language, code in (("English", "en"), ("french", "fr"), ("de", "de"), ("hebrew", "he"), ("iw", "he"),
-                               ("auto", "auto")):
+                               ("auto", "auto"), ("Mandarin", "zh"), ("yue", "yue")):
             with self.subTest(language=language):
                 self.model.set_lang(language)
                 self.transcribe(result=json.dumps(RESULT))
@@ -98,7 +100,7 @@ class TestWhisperCpp(unittest.TestCase):
         with patch.dict(os.environ, {"PATH": "installed"}):
             self.transcribe(result=json.dumps(RESULT))
         self.assertEqual(self.path.split(os.pathsep),
-                         ["installed", os.path.join(os.path.dirname(tm.torch.__file__), "lib")])
+                         ["installed", os.path.join(os.path.dirname(torch.__file__), "lib")])
 
     def test_missing_libraries_are_reported_once(self):
         response, output = self.transcribe(exit_code=0xC0000135)

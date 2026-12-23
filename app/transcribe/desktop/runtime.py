@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import queue
 import threading
-import time
 
 from .. import interactions
 from ..audio_player import AudioPlayer
@@ -51,7 +50,7 @@ def start_audio_capture(runtime):
     """Start microphone and speaker capture threads."""
     user_stop_func = runtime.user_audio_recorder.record_audio(runtime.audio_queue)
     runtime.user_audio_recorder.stop_record_func = user_stop_func
-    time.sleep(2)
+    runtime.user_audio_recorder.wait_until_open()       # open one device at a time
     speaker_stop_func = runtime.speaker_audio_recorder.record_audio(runtime.audio_queue)
     runtime.speaker_audio_recorder.stop_record_func = speaker_stop_func
 
