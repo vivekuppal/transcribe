@@ -1,4 +1,3 @@
-import sys
 import collections
 import os
 import queue
@@ -14,9 +13,7 @@ import pyaudiowpatch as pyaudio
 import transcribe.audio.speech_recognition as sr
 from transcribe.audio import audio_format
 from transcribe.common import app_logging as al
-from transcribe.config import configuration  # noqa: E402 pylint: disable=C0413
-
-sys.path.append('../..')
+from transcribe.config import configuration
 
 ENERGY_THRESHOLD = 1000
 DYNAMIC_ENERGY_THRESHOLD = False
