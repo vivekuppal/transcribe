@@ -2,6 +2,7 @@ import sys
 import os
 import contextlib
 import datetime
+import importlib.util
 import json
 import re
 import subprocess
@@ -10,13 +11,12 @@ import wave
 from enum import Enum
 from abc import abstractmethod
 import openai
-import whisper
-import torch
-from whisper.tokenizer import TO_LANGUAGE_CODE
 from deepgram import (DeepgramClient, FileSource, PrerecordedOptions)
 from sdk import audio_format, nvidia_gpu
 from sdk.transcription_result import TranscriptSegment, TranscriptionHypothesis
-from tsutils import utilities
+from tsutils import language, utilities
+# whisper and torch take seconds to import. Only the engines that need them import them.
+# pylint: disable=import-outside-toplevel
 # import pprint
 
 
@@ -35,6 +35,7 @@ MODELS_DIR = f"{utilities.get_data_path(app_name='Transcribe')}/models/"
 
 def print_gpu_status():
     """Print whether local Whisper uses the GPU, and why not if there is an NVIDIA GPU."""
+    import torch
     available = torch.cuda.is_available()
     print(f'[INFO] Speech To Text - Whisper using GPU: {available}')
     if available or not nvidia_gpu.is_present():
@@ -186,6 +187,7 @@ class SenseVoiceSTTModel(STTModelInterface):
         model_name = stt_model_config.get("model", "FunAudioLLM/SenseVoiceSmall")
         device = stt_model_config.get("device", "auto")
         if device == "auto":
+            import torch
             device = "cuda:0" if torch.cuda.is_available() else "cpu"
 
         print("[INFO] Using SenseVoiceSmall for transcription.")
@@ -289,13 +291,14 @@ class WhisperSTTModel(STTModelInterface):
     """Speech to Text using the Whisper Local model
     """
     def __init__(self, stt_model_config: dict):
+        import whisper
         self.model = stt_model_config['local_transcripton_model_file']
         self.lang = stt_model_config['audio_lang']
         model_filename = MODELS_DIR + self.model + ".pt"
         self.model_name = self.model + ".pt"
         self.model_filename = os.path.join(MODELS_DIR, model_filename)
         self.download_model()
-        self.audio_model: whisper.Whisper = whisper.load_model(self.model_filename)
+        self.audio_model = whisper.load_model(self.model_filename)
         print_gpu_status()
         openai.api_key = stt_model_config["api_key"]
 
@@ -378,16 +381,9 @@ class WhisperSTTModel(STTModelInterface):
         return result
 
     def set_lang(self, lang: str):
-        """Set Language for STT
+        """Set Language for STT. The model is the same for all languages.
         """
         self.lang = lang
-        self.download_model()
-        self._load_model()
-
-    def _load_model(self):
-        """Load Model for STT
-        """
-        self.audio_model = whisper.load_model(self.model_filename)
 
     def process_response(self, response) -> str:
         """
@@ -559,8 +555,12 @@ class WhisperCPPSTTModel(STTModelInterface):
         """Set STT Language. The program does not know names with capital letters, such as the
         default English, so it always gets the code."""
         lang = lang.lower()
-        # The language menu has the old code of Hebrew.
-        self.lang = {'iw': 'he', **TO_LANGUAGE_CODE}.get(lang, lang)
+        codes = {name: code for code, name in language.LANGUAGES_DICT.items()}
+        if lang not in codes and lang not in language.LANGUAGES_DICT and lang != 'auto':
+            from whisper.tokenizer import TO_LANGUAGE_CODE      # has other names, such as mandarin
+            codes = TO_LANGUAGE_CODE
+        lang = codes.get(lang, lang)
+        self.lang = 'he' if lang == 'iw' else lang      # the language menu has the old code of Hebrew
 
     def get_transcription(self, wav_file_path: str):
         """Get text using STT
@@ -568,10 +568,12 @@ class WhisperCPPSTTModel(STTModelInterface):
         # The second path is used in case of binary.
         program = "../../bin/main.exe" if os.path.isfile("../../bin/main.exe") else "./bin/main.exe"
         log_file = f"{utilities.get_data_path(app_name='Transcribe')}/logs/whisper.cpp.txt"
-        # The program needs CUDA libraries. PyTorch has them if it was installed with GPU support.
-        environment = {**os.environ,
-                       'PATH': os.pathsep.join([os.environ.get('PATH', ''),
-                                                os.path.join(os.path.dirname(torch.__file__), 'lib')])}
+        environment = dict(os.environ)
+        torch = importlib.util.find_spec('torch')
+        if torch is not None:
+            # The program needs CUDA libraries. PyTorch has them if it was installed with GPU support.
+            environment['PATH'] = os.pathsep.join([os.environ.get('PATH', ''),
+                                                   os.path.join(os.path.dirname(torch.origin), 'lib')])
         json_file_path = wav_file_path + ".json"        # written by the program
         try:
             with open(log_file, mode='a', encoding='utf-8') as log:

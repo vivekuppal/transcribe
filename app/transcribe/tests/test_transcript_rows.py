@@ -17,8 +17,10 @@ class TestTranscriptRows(unittest.TestCase):
         root.withdraw()
         self.text = SelectableText(root)
         self.queued = []
+        self.convo = SimpleNamespace(clear_count=0)
         self.manager = DesktopDisplayManager()
         self.manager.bind_ui(SimpleNamespace(transcript_text=self.text,
+                                             global_vars=SimpleNamespace(convo=self.convo),
                                              enqueue_ui_action=lambda *action: self.queued.append(action)))
 
     def run_queued(self):
@@ -102,9 +104,11 @@ class TestTranscriptRows(unittest.TestCase):
 
         self.assertEqual(self.text.text_widget.get("sel.first", "sel.last"), "Hello")
 
-    def test_rows_queued_before_a_clear_are_not_shown(self):
-        def clear_transcriber_context(_):       # a worker writes its text while the clear waits for it
+    def test_only_rows_from_after_a_clear_are_shown(self):
+        def clear_transcriber_context(_):       # a worker writes text just before and after the clear
             self.update("Speaker", "old text")
+            self.convo.clear_count += 1
+            self.add("Speaker", "new")
 
         self.add("You", "old")
         self.run_queued()
@@ -118,7 +122,7 @@ class TestTranscriptRows(unittest.TestCase):
         self.add("You", "new")
         self.update("You", "new text")
 
-        self.assertEqual(self.shown(), "You: [new text]\n\n")
+        self.assertEqual(self.shown(), "Speaker: [new]\n\nYou: [new text]\n\n")
 
 
 if __name__ == "__main__":

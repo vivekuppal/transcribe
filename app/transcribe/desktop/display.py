@@ -17,7 +17,7 @@ class DesktopDisplayManager:
         self.ui = None
         self.ui_font_size = ui_font_size
         self.popup_window = None
-        self._clear_count = 0       # how often the transcript was cleared
+        self._clear_count = 0       # clear_count of the conversation when the transcript was last cleared
 
     def bind_ui(self, ui):
         """Attach the active UI instance."""
@@ -46,16 +46,17 @@ class DesktopDisplayManager:
         self.ui.transcript_text.upsert_keyed_row(speaker, input_text)
 
     def clear_transcript(self):
-        """Clear the transcript, including rows that are still queued."""
-        self._clear_count += 1
+        """Clear the transcript, after the conversation. Rows from before that are skipped if they are
+        still queued. Later rows are kept."""
+        self._clear_count = self.ui.global_vars.convo.clear_count
         self.ui.transcript_text.clear_all_text()
 
     def _enqueue_row_action(self, action, *args):
         """Queue a change of the transcript, which is skipped if the transcript is cleared before it runs."""
-        self.ui.enqueue_ui_action(self._run_unless_cleared, self._clear_count, action, *args)
+        self.ui.enqueue_ui_action(self._run_unless_cleared, self.ui.global_vars.convo.clear_count, action, *args)
 
     def _run_unless_cleared(self, clear_count: int, action, *args):
-        if clear_count == self._clear_count:
+        if clear_count >= self._clear_count:
             action(*args)
 
     def queue_update_last_row(self, speaker: str, input_text: str):

@@ -38,6 +38,14 @@ class DesktopPresenter:
             label="Disable Speaker" if enabled else "Enable Speaker",
         )
 
+    def set_speaker_missing(self):
+        """Show that there is no speaker."""
+        self.ui.editmenu.entryconfigure(self.EDITMENU_SPEAKER_INDEX, label="No Speaker", state="disabled")
+
+    def set_microphone_missing(self):
+        """Show that there is no microphone."""
+        self.ui.editmenu.entryconfigure(self.EDITMENU_MICROPHONE_INDEX, label="No Microphone", state="disabled")
+
     def set_microphone_enabled(self, enabled: bool):
         """Update the microphone menu label."""
         self.ui.editmenu.entryconfigure(

@@ -106,7 +106,7 @@ class AppUI(ctk.CTk):
     def clear_transcript(self):
         """Clear transcript from all places where it exists.
         """
-        # In this order, so that rows added until now are skipped if they are still queued.
+        # In this order, because the window skips queued rows from before the conversation was cleared.
         self.global_vars.transcriber.clear_transcriber_context(self.global_vars.audio_queue)
         self.display_manager.clear_transcript()
 
