@@ -206,7 +206,7 @@ Run these commands in a PowerShell window with administrator privileges. For any
 
 ### 🎬 Running Transcribe
 
-Run the main script from the folder of the repository. `python app\transcribe\main.py`, where it was until version 1.0.0, still works too:
+Run the main script from the folder of the repository. Until version 1.0.0, it was `app\transcribe\main.py`. If you have that version, see [Update from version 1.0.0](./docs/AppConfig.md#update-from-version-100).
 
 ```
 python main.py

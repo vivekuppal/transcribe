@@ -77,7 +77,7 @@ def move_settings():
         elif _has_settings(old):
             if old != new:
                 _write(OVERRIDE_FILE, old)
-            OLD_OVERRIDE_FILE.write_bytes(b"")
+            OLD_OVERRIDE_FILE.unlink()
             print(f"[INFO] Moved your settings from {OLD_OVERRIDE_FILE} to {OVERRIDE_FILE}")
         elif new is None:
             _write(OVERRIDE_FILE, NEW_FILE_TEXT)
