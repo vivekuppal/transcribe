@@ -7,6 +7,7 @@ captured, keeps the rolling buffers small (a 48 kHz stereo buffer is six times l
 from __future__ import annotations
 
 from functools import lru_cache
+import io
 import wave
 
 import numpy as np
@@ -57,9 +58,21 @@ def to_16k_mono(pcm: bytes, sample_rate: int, channels: int) -> bytes:
     return np.clip(np.rint(samples), -32768, 32767).astype("<i2").tobytes()
 
 
-def write_wav(path: str, pcm: bytes):
-    """Write 16 kHz mono 16-bit PCM to a WAV file."""
-    with wave.open(path, "wb") as wav_file:
+def to_float32(pcm: bytes) -> np.ndarray:
+    """Convert 16-bit PCM to float32 samples between -1 and 1."""
+    return np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+
+
+def to_wav(pcm: bytes) -> bytes:
+    """Return 16 kHz mono 16-bit PCM as the contents of a WAV file."""
+    buffer = io.BytesIO()
+    write_wav(buffer, pcm)
+    return buffer.getvalue()
+
+
+def write_wav(file, pcm: bytes):
+    """Write 16 kHz mono 16-bit PCM to a WAV file, given as a path or a file object."""
+    with wave.open(file, "wb") as wav_file:
         wav_file.setnchannels(CHANNELS)  # pylint: disable=E1101
         wav_file.setsampwidth(SAMPLE_WIDTH)  # pylint: disable=E1101
         wav_file.setframerate(SAMPLE_RATE)  # pylint: disable=E1101

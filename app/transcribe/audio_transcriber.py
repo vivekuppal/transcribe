@@ -1,11 +1,9 @@
 """Encapsulates all Speech to Text functionality
 """
-import os
 import queue
 import time
 import threading
 import datetime
-import tempfile
 # from db import AppDB as appdb
 from . import constants, conversation
 from .live_transcription import (
@@ -110,13 +108,10 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
             text = ''
             update_previous = None
             try:
-                file_descritor, path = tempfile.mkstemp(suffix=".wav")
-                os.close(file_descritor)
                 if self.transcribe:
-                    audio_format.write_wav(path, source_info["last_sample"])
                     with duration.Duration('Transcription (Speech to Text)', screen=False):
                         logger.info(f'{datetime.datetime.now()} - Begin transcription')
-                        response = self.stt_model.get_transcription(path)
+                        response = self.stt_model.transcribe_pcm(source_info["last_sample"])
                         raw_text = self.stt_model.process_response(response)
                         if raw_text != '':
                             audio_start_seconds, audio_end_seconds = \
@@ -139,9 +134,6 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
 
             except Exception as exception:
                 print(exception)
-            finally:
-                # print(f'transcribe_audio_queue: file: {path} filesize: {os.path.getsize(path)}')
-                os.unlink(path)
 
             if text != '' and text.lower() != 'you':
                 self.update_transcript(
