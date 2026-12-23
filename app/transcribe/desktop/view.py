@@ -36,10 +36,12 @@ class DesktopViewBuilder:
         ui.menubar = tk.Menu(ui)
         ui.filemenu = tk.Menu(ui.menubar, tearoff=False)
         ui.editmenu = tk.Menu(ui.menubar, tearoff=False)
+        ui.viewmenu = tk.Menu(ui.menubar, tearoff=False)
         ui.helpmenu = tk.Menu(ui.menubar, tearoff=False)
 
         ui.menubar.add_cascade(label="File", menu=ui.filemenu)
         ui.menubar.add_cascade(label="Edit", menu=ui.editmenu)
+        ui.menubar.add_cascade(label="View", menu=ui.viewmenu)
         ui.menubar.add_cascade(label="Help", menu=ui.helpmenu)
         ui.config(menu=ui.menubar)
 
