@@ -180,9 +180,12 @@ class TestOpenAIRealtimeTranscriber(unittest.TestCase):
         FakeClient.instances["You"].transcript_callback(
             transcript_event(TranscriptEventKind.COMPLETED, "You", "item-1", "final")
         )
-        self.assertTrue(wait_for(lambda: len(self.conversation.finals) == 1))
+        self.assertTrue(wait_for(lambda: self.transcriber.unread_since is not None))
+        self.assertTrue(self.transcriber.has_finished_text({"You"}))       # the phrase is complete
+        self.assertEqual(len(self.conversation.finals), 1)
         self.transcriber.clear_transcriber_context(self.audio_queue)
         self.assertTrue(self.conversation.cleared)
+        self.assertIsNone(self.transcriber.unread_since)
         self.transcriber.stop()
         self.assertTrue(all(client.stopped for client in FakeClient.instances.values()))
 

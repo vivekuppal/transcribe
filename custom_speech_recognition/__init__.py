@@ -416,6 +416,8 @@ class Recognizer(AudioSource):
         self.dynamic_energy_adjustment_damping = 0.15
         self.dynamic_energy_ratio = 1.5
         self.pause_threshold = 0.8  # seconds of non-speaking audio before a phrase is considered complete
+        self.is_speaking = False  # whether somebody speaks now, while listening in the background
+        self._ended_in_pause = False  # whether the last phrase ended because of a pause, not the time limit
         self.operation_timeout = None  # seconds after an internal operation (e.g., an API request) starts before it times out, or ``None`` for no timeout
 
         self.phrase_threshold = 0.3  # minimum seconds of speaking audio before we consider the speaking audio a phrase - values below this are ignored (for filtering out clicks and pops)
@@ -601,7 +603,10 @@ class Recognizer(AudioSource):
                     # detect whether speaking has started on audio input
                     energy = audioop.rms(buffer, source.SAMPLE_WIDTH)  # energy of the audio signal
                     if energy > self.energy_threshold: 
+                        self.is_speaking = True
                         break
+                    if self.is_speaking and elapsed_time > self.pause_threshold:  # speech ended at the time limit
+                        self.is_speaking = False
 
                     # dynamically adjust the energy threshold using asymmetric weighted average
                     if self.dynamic_energy_threshold:
@@ -619,6 +624,7 @@ class Recognizer(AudioSource):
 
             # read audio input until the phrase ends
             pause_count, phrase_count = 0, 0
+            self._ended_in_pause = False
             phrase_start_time = elapsed_time
             while True:
                 # handle phrase being too long by cutting off the audio
@@ -640,12 +646,14 @@ class Recognizer(AudioSource):
                 else:
                     pause_count += 1
                 if pause_count > pause_buffer_count:  # end of the phrase
+                    self._ended_in_pause = True
                     break
 
             # check how long the detected phrase is, and retry listening if the phrase is too short
             phrase_count -= pause_count  # exclude the buffers for the pause before the phrase
             if phrase_count >= phrase_buffer_count or len(buffer) == 0:
                 break  # phrase is long enough or we've reached the end of the stream, so stop listening
+            self.is_speaking = False  # this was only a short noise
 
         # obtain frame data
         for i in range(pause_count - non_speaking_buffer_count):
@@ -677,6 +685,8 @@ class Recognizer(AudioSource):
                     else:
                         if running[0]:
                             callback(self, audio)
+                        if self._ended_in_pause:  # only now, so that the callback has all audio by then
+                            self.is_speaking = False
 
         def stopper(wait_for_stop=True):
             running[0] = False

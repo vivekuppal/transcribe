@@ -116,7 +116,8 @@ General:
   disable_speaker: False
   stt: whisper
   continuous_response: True
-  # The interval at which to ping the LLM for response
+  # Shortest time in seconds between two requests to the LLM for a response. A response is requested
+  # when somebody finished speaking, or when new text has waited this long because nobody paused.
   llm_response_interval: 10
 
 # This is equivalent to -c argument on command line

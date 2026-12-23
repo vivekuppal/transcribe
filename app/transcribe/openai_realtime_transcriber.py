@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import queue
 import threading
+import time
 from collections import deque
 
 from sdk.streaming_transcriber_models import StreamingTranscriptEvent, TranscriptEventKind
@@ -32,7 +33,6 @@ class OpenAIRealtimeTranscriber(TranscriberInterface):
         self.config = config
         self.conversation = convo
         self.supports_diarization = False
-        self.transcript_changed_event = threading.Event()
         self.transcribe = True
         self.clear_transcript_periodically = bool(config["General"]["clear_transcript_periodically"])
         self.clear_transcript_interval_seconds = int(config["General"]["clear_transcript_interval_seconds"])
@@ -178,6 +178,7 @@ class OpenAIRealtimeTranscriber(TranscriberInterface):
             audio_queue.queue.clear()
         for client in self.clients.values():
             client.clear_audio()
+        self.mark_text_as_read()
         self.conversation.clear_conversation_data()
 
     def _start_enabled_clients(self):
@@ -256,7 +257,8 @@ class OpenAIRealtimeTranscriber(TranscriberInterface):
             replace_ui_partial=replace_ui_partial,
             partial_id=self._partial_id(event.source, event.item_id) if replace_ui_partial else None,
         )
-        self.transcript_changed_event.set()
+        if self.unread_since is None:
+            self.unread_since = time.monotonic()
 
     def _remember_completed(self, key: tuple[str, str]):
         if key in self._completed_items:
