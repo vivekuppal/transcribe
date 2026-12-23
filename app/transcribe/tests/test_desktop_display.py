@@ -68,6 +68,7 @@ class TestDesktopDisplayManager(unittest.TestCase):
             update_interval_slider_label=self.interval_label,
             update_interval_slider=self.interval_slider,
             enqueue_ui_action=lambda callback, *args: self.enqueued.append((callback, args)),
+            global_vars=SimpleNamespace(responder=SimpleNamespace(response_number=1)),
         )
         self.enqueued = []
         self.manager.bind_ui(self.ui)
@@ -83,7 +84,7 @@ class TestDesktopDisplayManager(unittest.TestCase):
         self.assertEqual(self.response_textbox.see_calls, ["0.0"])
 
     def test_update_response_ui_writes_response_and_reschedules(self):
-        responder = SimpleNamespace(response="assistant response", update_response_interval=lambda value: value)
+        responder = SimpleNamespace(response="assistant response", response_number=1, update_response_interval=lambda value: value)
         runtime = SimpleNamespace(responder=SimpleNamespace(enabled=True), update_response_now=False, previous_response=None)
 
         self.manager.update_response_ui(
@@ -98,7 +99,7 @@ class TestDesktopDisplayManager(unittest.TestCase):
         self.assertEqual(self.response_textbox.after_calls[0][0], 300)
 
     def test_response_is_only_drawn_when_it_changed(self):
-        responder = SimpleNamespace(response="first", update_response_interval=lambda value: value)
+        responder = SimpleNamespace(response="first", response_number=1, update_response_interval=lambda value: value)
         runtime = SimpleNamespace(responder=SimpleNamespace(enabled=True), update_response_now=False, previous_response=None)
 
         def poll():

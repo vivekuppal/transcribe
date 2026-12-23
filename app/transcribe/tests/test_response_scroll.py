@@ -22,14 +22,15 @@ class TestResponseScroll(unittest.TestCase):
         self.textbox = ctk.CTkTextbox(self.window, wrap="word")
         self.textbox.pack(fill="both", expand=True)
         self.textbox.insert("0.0", "Welcome to Transcribe")
+        self.manager = DesktopDisplayManager(ui_font_size=20)
 
-    def show(self, response):
-        DesktopDisplayManager(ui_font_size=20)._show_response(self.textbox, response)   # pylint: disable=protected-access
+    def show(self, response, number=1):
+        self.manager._show_response(self.textbox, response, number)     # pylint: disable=protected-access
         self.window.update()
 
-    def show_in_parts(self, response, start=200):
+    def show_in_parts(self, response, start=200, number=1):
         for end in range(start, len(response) + 200, 200):
-            self.show(response[:end])
+            self.show(response[:end], number)
         self.assertEqual(self.textbox.get("0.0", "end-1c"), response)
 
     def first_line(self):
@@ -55,8 +56,18 @@ class TestResponseScroll(unittest.TestCase):
         self.show_in_parts(FIRST)
         self.textbox.yview_moveto(1)
         self.assertGreater(self.first_line(), 50)
-        self.show_in_parts(SECOND)
+        self.show_in_parts(SECOND, number=2)
         self.assertEqual(self.first_line(), 1)
+
+    def test_next_response_that_begins_with_the_whole_previous_one_is_shown_from_its_start(self):
+        for response in (FIRST + SECOND, FIRST):
+            with self.subTest(is_longer=response != FIRST):
+                self.show(FIRST, number=1)
+                self.textbox.yview_moveto(1)
+                self.assertGreater(self.first_line(), 50)
+                self.show(response, number=2)
+                self.assertEqual(self.first_line(), 1)
+                self.assertEqual(self.textbox.get("0.0", "end-1c"), response)
 
 
 if __name__ == "__main__":

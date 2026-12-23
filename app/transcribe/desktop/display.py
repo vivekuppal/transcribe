@@ -20,6 +20,7 @@ class DesktopDisplayManager:
         self.ui_font_size = ui_font_size
         self.popup_window = None
         self._clear_count = 0       # clear_count of the conversation when the transcript was last cleared
+        self._shown_response_id = None
 
     def bind_ui(self, ui):
         """Attach the active UI instance."""
@@ -79,16 +80,21 @@ class DesktopDisplayManager:
 
     def write_response_text(self, response_string: str):
         """Render a response string into the response textbox."""
-        self._show_response(self.ui.response_textbox, response_string)
+        self._show_response(self.ui.response_textbox, response_string, self.ui.global_vars.responder.response_number)
 
-    def _show_response(self, textbox, response: str | None):
+    def _show_response(self, textbox, response: str | None, response_id):
         """Draw a response, unless the textbox already has it. A new response is shown from its start.
-        A response arrives in parts. They are added without scrolling, so the user can read and select text."""
-        shown = textbox.get("0.0", "end-1c")
-        if not response or shown == response:
+        A response arrives in parts. They are added without scrolling, so the user can read and select text.
+        The response_id tells a new response from the next part, because it can begin with the same text."""
+        if not response:
             return
+        shown = textbox.get("0.0", "end-1c")
+        is_same = response_id == self._shown_response_id
+        if is_same and shown == response:
+            return
+        self._shown_response_id = response_id
         textbox.configure(state="normal")
-        if shown and response.startswith(shown):
+        if is_same and response.startswith(shown):
             textbox.insert("end", response[len(shown):])
         else:
             self.write_in_textbox(textbox, response)
@@ -240,14 +246,15 @@ class DesktopDisplayManager:
     def update_response_ui(self, responder, textbox, update_interval_slider_label, update_interval_slider, runtime):
         """Refresh the response textbox and reschedule polling."""
         response = None
+        response_id = responder.response_number     # before the text, which is never older
 
         if runtime.responder.enabled or runtime.update_response_now:
             response = responder.response
 
         if runtime.previous_response is not None:
-            response = runtime.previous_response
+            response = response_id = runtime.previous_response
 
-        self._show_response(textbox, response)
+        self._show_response(textbox, response, response_id)
 
         update_interval = int(update_interval_slider.get())
         responder.update_response_interval(update_interval)
