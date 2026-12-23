@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+from app.transcribe.version import VERSION
 from sdk import transcriber_models as tm
 from tsutils import utilities
 
@@ -92,6 +93,8 @@ class TestBuildScript(unittest.TestCase):
         (self.folder / "override.yaml").write_text("OpenAI: {api_key: secret}", encoding="utf-8")
         with patch.object(self.build, "git", return_value=b"committed settings") as git:
             self.build.add_files(self.folder, "abc1234")
+        self.assertEqual((self.folder / "version.txt").read_text(encoding="utf-8"), "abc1234")
+        self.assertIn(f"Transcribe {VERSION} (abc1234)", (self.folder / "README.txt").read_text(encoding="utf-8"))
         self.assertEqual((self.folder / "override.yaml").read_bytes(), b"")
         self.assertEqual((self.folder / "parameters.yaml").read_bytes(), b"committed settings")
         git.assert_called_once_with("show", "HEAD:app/transcribe/parameters.yaml")

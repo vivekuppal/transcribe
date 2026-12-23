@@ -9,6 +9,8 @@ import customtkinter as ctk
 import pyperclip
 from PIL import Image, ImageTk
 
+GITHUB_URL = "https://github.com/vivekuppal/transcribe?referer=desktop"
+LAPPU_AI_URL = "https://www.lappuai.com/"
 
 class DesktopDisplayManager:
     """Encapsulate widget-facing display updates for the desktop UI."""
@@ -136,6 +138,34 @@ class DesktopDisplayManager:
         close_button.grid(row=2, column=0, padx=10, pady=5, sticky="nsew")
         popup.lift()
         self.popup_window = popup
+
+    def show_about_popup(self, version: str):
+        """Show the version, and who makes the program possible."""
+        self.close_popup()
+        popup = ctk.CTkToplevel(self.ui)
+        popup.title("About Transcribe")
+        popup.resizable(False, False)
+
+        ctk.CTkLabel(popup, text="Transcribe", font=("Arial", 24, "bold")).pack(padx=40, pady=(20, 0))
+        ctk.CTkLabel(popup, text=version).pack(padx=40)
+        self._add_link(popup, "Transcribe on GitHub", GITHUB_URL)
+        ctk.CTkLabel(
+            popup,
+            text="Thank you to Lappu AI for devoting their time and energy to this project.",
+            wraplength=300,
+        ).pack(padx=40, pady=(20, 0))
+        self._add_link(popup, "Lappuai.com", LAPPU_AI_URL)
+        ctk.CTkButton(popup, text="Close", command=self.close_popup).pack(padx=40, pady=20)
+
+        popup.lift()
+        popup.after(100, popup.focus)
+        self.popup_window = popup
+
+    def _add_link(self, parent, text: str, url: str):
+        """Add a text that opens a web page."""
+        link = ctk.CTkLabel(parent, text=text, text_color="#639cdc", cursor="hand2")
+        link.bind("<Button-1>", lambda event: self.ui.open_link(url))
+        link.pack(padx=40)
 
     def show_word_cloud_popup(self, title: str, word_cloud):
         """Create a word-cloud popup."""
