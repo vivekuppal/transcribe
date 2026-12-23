@@ -20,7 +20,7 @@ MODEL_FILES = ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt")
 
 
 def segment(**values):
-    return SimpleNamespace(compression_ratio=1.0, no_speech_prob=0.1, **values)
+    return SimpleNamespace(compression_ratio=1.0, no_speech_prob=0.1, avg_logprob=-0.2, temperature=0, **values)
 
 
 class TestFasterWhisper(unittest.TestCase):

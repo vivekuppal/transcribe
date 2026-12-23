@@ -110,7 +110,8 @@ class FasterWhisperSTTModel(WhisperSTTModel):
         segments, info = self.audio_model.transcribe(
             samples, language=None if self.lang == 'auto' else self.lang, beam_size=1, temperature=temperature)
         segments = [{'id': index, 'start': segment.start, 'end': segment.end, 'text': segment.text,
-                     'compression_ratio': segment.compression_ratio, 'no_speech_prob': segment.no_speech_prob}
+                     'compression_ratio': segment.compression_ratio, 'no_speech_prob': segment.no_speech_prob,
+                     'avg_logprob': segment.avg_logprob, 'temperature': segment.temperature}
                     for index, segment in enumerate(segments)]
         return {'text': ''.join(segment['text'] for segment in segments), 'segments': segments,
                 'language': info.language}

@@ -24,6 +24,7 @@ class WhisperSTTModel(STTModelInterface):
     provider = "whisper"
     # If text repeats, or if it is unlikely, Whisper tries again with the next temperature.
     TEMPERATURES = (0, 0.6, 0.9)
+    MIN_LOG_PROBABILITY = -1    # The limit of Whisper. Text is unlikely below it.
     MAX_COMPRESSION_RATIO = 2.4     # The limit of Whisper. Text that repeats is above it.
     MAX_NO_SPEECH_PROBABILITY = 0.8     # Words that find_speech missed had up to 0.71.
 
@@ -101,12 +102,12 @@ class WhisperSTTModel(STTModelInterface):
 
     def transcribe_pcm(self, pcm: bytes) -> dict:
         """Get transcription of 16 kHz mono 16-bit PCM, without a file or ffmpeg."""
-        return self._transcribe(audio_format.to_float32(pcm))
+        return self._transcribe(audio_format.to_float32(pcm), is_live=True)
 
-    def _transcribe(self, audio) -> dict:
+    def _transcribe(self, audio, is_live: bool = False) -> dict:
         """Transcribe a file path or an array of 16 kHz samples."""
         try:
-            result = self._run(audio)
+            result = self._run(audio, is_live)
         except Exception as exception:
             print(f'{type(self).__name__} - Encountered error')
             print(exception)
@@ -117,15 +118,19 @@ class WhisperSTTModel(STTModelInterface):
         # return result['text'].strip()
         return result
 
-    def _run(self, audio) -> dict:
+    def _run(self, audio, is_live: bool) -> dict:
         """Run the model on a file path or an array of 16 kHz samples.
         Whisper invents text for noise, often one sentence many times. Text is only dropped if nobody
         speaks at that time, and if the numbers of Whisper say so too. Each of them can be wrong."""
         if isinstance(audio, str):
             audio = self._read_file(audio)
         speech = find_speech(audio)
-        # Without speech, more tries would only take time.
-        result = self._run_model(audio, 0 if speech == [] else self.TEMPERATURES)
+        if speech == []:    # More tries would only take time.
+            result = self._run_model(audio, 0)
+        elif is_live:
+            result = self._run_again_if_text_repeats(audio)
+        else:       # A file can be long. Whisper decides about each 30 seconds of it.
+            result = self._run_model(audio, self.TEMPERATURES)
         if speech is None:
             return result
         segments = [segment for segment in result['segments']
@@ -133,6 +138,17 @@ class WhisperSTTModel(STTModelInterface):
                     or not self._looks_invented(segment)]
         if len(segments) == len(result['segments']):
             return result
+        return {**result, 'text': ''.join(segment['text'] for segment in segments), 'segments': segments}
+
+    def _run_again_if_text_repeats(self, audio) -> dict:
+        """The words of a later try are more random. So they are only used instead of text that repeats, and only
+        if Whisper finds them likely. For text that is only unlikely, the first try is the best one."""
+        result = self._run_model(audio, 0)
+        if all(segment['compression_ratio'] <= self.MAX_COMPRESSION_RATIO for segment in result['segments']):
+            return result
+        result = self._run_model(audio, self.TEMPERATURES)
+        segments = [segment for segment in result['segments']
+                    if segment['temperature'] == 0 or segment['avg_logprob'] >= self.MIN_LOG_PROBABILITY]
         return {**result, 'text': ''.join(segment['text'] for segment in segments), 'segments': segments}
 
     def _looks_invented(self, segment: dict) -> bool:
