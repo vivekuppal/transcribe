@@ -1,14 +1,11 @@
 """The Whisper models with the programs of whisper.cpp in the bin folder."""
 
-import contextlib
-import json
 import os
-import subprocess
 from pathlib import Path
 
 from transcribe.audio import audio_format
+from transcribe.stt import nvidia_gpu
 from transcribe.stt.base import MODELS_DIR, STTModelInterface, single_segment, whisper_language_code
-from transcribe.stt.gpu import cuda_library_folders
 from transcribe.stt.transcription_result import TranscriptSegment, TranscriptionHypothesis
 from transcribe.stt.whisper_server import WhisperServer
 from transcribe.common import utilities
@@ -17,14 +14,10 @@ REPOSITORY = str(Path(__file__).resolve().parents[3])
 
 
 class WhisperCPPSTTModel(STTModelInterface):
-    """Speech to Text using the local whisper cpp exes.
-    It primarily deals with interacting with the whisper CPP API model.
-    This model works best when used with GPU
-    """
-    DLL_NOT_FOUND = 0xC0000135      # exit code of a program on Windows
-    # From the zip file of a current whisper.cpp release. The older main.exe is part of the repository.
-    SERVER_PROGRAM = os.path.join("bin", "Release", "whisper-server.exe")
-    server = None
+    """Speech to Text with the server program of whisper.cpp. The included one uses the processor.
+    The user can add one that uses the GPU, which is too large to include."""
+    PROGRAM = os.path.join("bin", "whisper-server.exe")
+    PROGRAM_OF_THE_USER = os.path.join("bin", "Release", "whisper-server.exe")    # as in the zip files of whisper.cpp
     last_error = None
 
     def __init__(self, stt_model_config: dict):
@@ -40,28 +33,27 @@ class WhisperCPPSTTModel(STTModelInterface):
             utilities.download_using_bits(file_url=file_url, file_path=self.model_filename)
 
         self.model = 'base'
-        self._find_server()
-        print(f"[INFO] Using Whisper CPP for transcription{', with its server' if self.server else ''}.")
-
-    def _find_server(self):
-        """Use the server program if the user has added it. It is started now, so that the first text comes sooner."""
-        program = os.path.join(utilities.get_package_folder() or REPOSITORY, self.SERVER_PROGRAM)
-        if not os.path.isfile(program):
-            return
-        self.server = WhisperServer(program, self.model_filename, self._log_file())
+        # It is started now, so that the first text comes sooner.
+        self.server = WhisperServer(self._find_program(), self.model_filename,
+                                    f"{utilities.get_data_path(app_name='Transcribe')}/logs/whisper.cpp.txt")
         try:
             self.server.start()
         except OSError as exception:
             self._report_server(exception)
 
-    @staticmethod
-    def _log_file() -> str:
-        return f"{utilities.get_data_path(app_name='Transcribe')}/logs/whisper.cpp.txt"
+    def _find_program(self) -> str:
+        folder = utilities.get_package_folder() or REPOSITORY
+        program = os.path.join(folder, self.PROGRAM_OF_THE_USER)
+        if os.path.isfile(program):
+            print(f"[INFO] Using Whisper CPP for transcription, with {program}")
+            return program
+        print("[INFO] Using Whisper CPP for transcription, with the processor.")
+        if nvidia_gpu.is_present():
+            print('[INFO] It can also use the NVIDIA GPU. See "Whisper.cpp with an NVIDIA GPU" in README.md.')
+        return os.path.join(folder, self.PROGRAM)
 
     def transcribe_pcm(self, pcm: bytes):
-        """Get transcription of 16 kHz mono 16-bit PCM. Only main.exe needs a file."""
-        if self.server is None:
-            return super().transcribe_pcm(pcm)
+        """Get transcription of 16 kHz mono 16-bit PCM."""
         return self._ask_server(audio_format.to_wav(pcm), WhisperServer.LIVE_SECONDS)
 
     def _ask_server(self, audio: bytes, timeout: float | None = None):
@@ -84,35 +76,12 @@ class WhisperCPPSTTModel(STTModelInterface):
     def get_transcription(self, wav_file_path: str):
         """Get text using STT
         """
-        if self.server is not None:
-            with open(wav_file_path, "rb") as audio_file:
-                return self._ask_server(audio_file.read())
-        program = os.path.join(utilities.get_package_folder() or REPOSITORY, "bin", "main.exe")
-        log_file = self._log_file()
-        # The program needs CUDA libraries.
-        environment = {**os.environ, 'PATH': os.pathsep.join([os.environ.get('PATH', ''), *cuda_library_folders()])}
-        json_file_path = wav_file_path + ".json"        # written by the program
         try:
-            with open(log_file, mode='a', encoding='utf-8') as log:
-                exit_code = subprocess.call([program, wav_file_path, '-oj', '-m', self.model_filename,
-                                             '-l', self.lang],
-                                            stdout=log, stderr=subprocess.STDOUT, env=environment)
-            if exit_code == self.DLL_NOT_FOUND:
-                self._report('whisper.cpp cannot start, because a required DLL is missing. It normally needs '
-                             'the CUDA 12 libraries. See "Best Performance with GPU" in README.md.')
-                return None
-            if not os.path.exists(json_file_path):
-                self._report(f'whisper.cpp did not produce a result (exit code {exit_code}). See {log_file}')
-                return None
-            with open(json_file_path, mode="r", encoding='utf-8') as text_file:
-                response = json.loads(text_file.read())
-        except (OSError, ValueError) as exception:
-            self._report(f'Could not run whisper.cpp ({program}): {exception}')
+            audio = Path(wav_file_path).read_bytes()
+        except OSError as exception:
+            self._report(f'Could not read the audio file: {exception}')
             return None
-        with contextlib.suppress(OSError):
-            os.unlink(json_file_path)
-        self.last_error = None
-        return response
+        return self._ask_server(audio)
 
     def _report(self, error: str):
         """Print an error once, not for each piece of audio."""

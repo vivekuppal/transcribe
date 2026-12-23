@@ -41,7 +41,7 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
         from transcribe.stt.whisper_cpp import WhisperCPPSTTModel
         from transcribe.conversation.transcriber_factory import convert_audio_to_16khz
 
-        if not (ROOT_DIR / "bin" / "main.exe").exists():
+        if not (ROOT_DIR / "bin" / "whisper-server.exe").exists():
             self.skipTest("whisper.cpp binary is not available.")
         model_file = MODELS_DIR + "ggml-base.bin"
         if not Path(model_file).exists():
@@ -61,9 +61,6 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
             converted_file = Path(converted_path)
             if converted_file.exists():
                 converted_file.unlink()
-            json_file = Path(converted_path + ".json")
-            if json_file.exists():
-                json_file.unlink()
 
     def test_sensevoice_smoke(self):
         from transcribe.stt.sensevoice import SenseVoiceSTTModel
