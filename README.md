@@ -109,51 +109,27 @@ Connect on LinkedIn to discuss further.
 
 ## Software Installation
 
-Note that installation files are generated every few weeks. Generated binaries will almost always trail the latest codebase available in the repo.
+Two packages are available for 64-bit Windows. You do not need to install Python or FFmpeg to use them. The code in this repository can be newer than the packages.
 
-Latest Binary
-- Generated: 2024-06-02
-- Git version: 3b3502d
+Latest version: 1.0.0, from 2026-12-23 (Git version 5809fbb)
 
-1. Install ffmpeg
+| Package | Download size | For |
+|---|---|---|
+| [cpu-only](https://drive.google.com/file/d/1i4mGiqCecgWDgtU8EN_9x8MxIkbwuJ3v/view?usp=drive_link) | 139 MB | Every PC |
+| [gpu+cpu](https://drive.google.com/file/d/1axIDVzwcqNfm1B_U2bVpNiadMtUeV4b-/view?usp=drive_link) | 692 MB | PCs with an NVIDIA GPU. The transcription is faster. |
 
-First, install Chocolatey, a package manager for Windows.
+1. Download one of the packages, and unzip it in a new folder. Google Drive says that it cannot scan files of this size for viruses. Select "Download anyway".
 
-Open PowerShell as Administrator and run the following command:
-```
-Set-ExecutionPolicy Bypass -Scope Process -Force; [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072; iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
-```
-Once Chocolatey is installed, install FFmpeg by running the following command in PowerShell:
-```
-choco install ffmpeg
-```
-Run these commands in a PowerShell window with administrator privileges. For any issues during the installation, visit the official [Chocolatey](https://chocolatey.org/) and [FFmpeg](https://ffmpeg.org/) websites for troubleshooting.
+2. Start `transcribe\transcribe.exe`. The first start downloads the speech to text model, which needs an internet connection once.
 
-2. Download the zip file from
-```
-https://drive.google.com/file/d/1kcgGbTKxZqgbJOShL0bc3Do34lLouYxF/view?usp=drive_link
-
-
-Using GPU provides 2-3 times faster reseponse time depending on processing power of GPU.
-```
-3. Unzip the files in a folder.
-
-4. (Optional) Add Open API key in `override.yaml` file in the transcribe directory:
-
-   Create an [OpenAI account](https://openai.com/) or account from another provider
-
-   Add OpenAI API key in `override.yaml` file manually. Open in a text editor and add these lines:
+3. (Optional) To get responses, create an [OpenAI account](https://openai.com/), or an account of another provider. Open `transcribe\override.yaml` in a text editor, add these lines with your API key, and start the program again:
 
 ```
 OpenAI:
    api_key: 'API_KEY'
 ```
 
-   Replace "API_KEY" with the actual OpenAI API key. Save the file.
-
-5. Execute the file `transcribe\transcribe.exe\transcribe.exe`
-
-
+The packages do not have the engines `whisper` and `sensevoice`. The default engine, faster-whisper, has the same models as `whisper`. To use the other engines, [install the code](#-code-installation).
 
 ## 🆕 Best Performance with GPU 🥇
 Application performs best with GPU support.
