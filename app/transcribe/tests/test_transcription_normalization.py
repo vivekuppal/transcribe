@@ -6,13 +6,11 @@ from types import SimpleNamespace
 from deepgram import PrerecordedResponse
 from openai.types.audio import TranscriptionSegment, TranscriptionVerbose
 
-from sdk.transcriber_models import (
-    APIWhisperSTTModel,
-    DeepgramSTTModel,
-    SenseVoiceSTTModel,
-    WhisperCPPSTTModel,
-    WhisperSTTModel,
-)
+from sdk.stt.deepgram_api import DeepgramSTTModel
+from sdk.stt.sensevoice import SenseVoiceSTTModel
+from sdk.stt.whisper_api import APIWhisperSTTModel
+from sdk.stt.whisper_cpp import WhisperCPPSTTModel
+from sdk.stt.whisper_local import WhisperSTTModel
 
 
 class TestTranscriptionNormalization(unittest.TestCase):

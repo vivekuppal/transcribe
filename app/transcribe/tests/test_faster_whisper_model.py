@@ -14,7 +14,7 @@ import requests
 
 from app.transcribe.cli import batch
 from app.transcribe.providers import stt
-from sdk import transcriber_models as tm
+from sdk.stt import whisper_faster, whisper_local
 
 MODEL_FILES = ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt")
 
@@ -35,11 +35,11 @@ class TestFasterWhisper(unittest.TestCase):
         self.is_gpu_present = False
         self.load_library = MagicMock()
         for patcher in (patch.dict(sys.modules, {"faster_whisper": self.library}),
-                        patch.object(tm, "MODELS_DIR", folder.name),
-                        patch.object(tm, "find_speech", return_value=None),
-                        patch.object(tm.importlib.util, "find_spec", self.find_spec),
-                        patch.object(tm.nvidia_gpu, "is_present", lambda: self.is_gpu_present),
-                        patch.object(tm.ctypes, "WinDLL", self.load_library, create=True),
+                        patch.object(whisper_faster, "MODELS_DIR", folder.name),
+                        patch.object(whisper_local, "find_speech", return_value=None),
+                        patch.object(whisper_faster.importlib.util, "find_spec", self.find_spec),
+                        patch.object(whisper_faster.nvidia_gpu, "is_present", lambda: self.is_gpu_present),
+                        patch.object(whisper_faster.ctypes, "WinDLL", self.load_library, create=True),
                         patch.dict(os.environ)):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -67,7 +67,7 @@ class TestFasterWhisper(unittest.TestCase):
 
     def test_package_without_gpu_libraries_says_which_package_to_use(self):
         self.is_gpu_present = True
-        with patch.object(tm.utilities, "get_package_folder", return_value=self.folder):
+        with patch.object(whisper_faster.utilities, "get_package_folder", return_value=self.folder):
             output = self.create()[1]
             self.assertIn("gpu+cpu package", output)
             self.assertEqual(self.devices(), ["cpu"])
@@ -212,7 +212,7 @@ class TestFasterWhisper(unittest.TestCase):
         path = os.environ["PATH"]
         for has_libraries in (True, False):
             with self.subTest(has_libraries=has_libraries), \
-                    patch.object(tm.os.path, "exists", return_value=has_libraries):
+                    patch.object(whisper_faster.os.path, "exists", return_value=has_libraries):
                 self.library.WhisperModel.reset_mock()
                 self.load_library.reset_mock()
                 _, output = self.create()
@@ -248,7 +248,7 @@ class TestFasterWhisper(unittest.TestCase):
                 self.assertIn("cudnn64_9.dll is missing", output)
 
     def test_missing_package_is_explained(self):
-        with patch.object(tm.importlib.util, "find_spec", return_value=None), \
+        with patch.object(whisper_faster.importlib.util, "find_spec", return_value=None), \
                 self.assertRaisesRegex(RuntimeError, "requirements.txt"):
             self.create()
 

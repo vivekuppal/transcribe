@@ -19,13 +19,14 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
         self.assertGreaterEqual(hypothesis.segments[-1].end_seconds, hypothesis.segments[0].start_seconds)
 
     def test_whisper_local_smoke(self):
-        from sdk import transcriber_models as tm
+        from sdk.stt.base import MODELS_DIR
+        from sdk.stt.whisper_local import WhisperSTTModel
 
-        model_file = tm.MODELS_DIR + "base.pt"
+        model_file = MODELS_DIR + "base.pt"
         if not Path(model_file).exists():
             self.skipTest("Whisper base model is not available locally.")
 
-        model = tm.WhisperSTTModel(
+        model = WhisperSTTModel(
             {
                 "local_transcripton_model_file": "base",
                 "audio_lang": "en",
@@ -36,16 +37,17 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
         self._assert_sane_hypothesis(model.normalize_response(response, 0.0, 3.0))
 
     def test_whispercpp_smoke(self):
-        from sdk import transcriber_models as tm
+        from sdk.stt.base import MODELS_DIR
+        from sdk.stt.whisper_cpp import WhisperCPPSTTModel
         from app.transcribe.providers.stt import convert_audio_to_16khz
 
         if not (ROOT_DIR / "bin" / "main.exe").exists():
             self.skipTest("whisper.cpp binary is not available.")
-        model_file = tm.MODELS_DIR + "ggml-base.bin"
+        model_file = MODELS_DIR + "ggml-base.bin"
         if not Path(model_file).exists():
             self.skipTest("whisper.cpp base model is not available locally.")
 
-        model = tm.WhisperCPPSTTModel(
+        model = WhisperCPPSTTModel(
             {
                 "local_transcripton_model_file": "ggml-base",
                 "audio_lang": "en",
@@ -64,14 +66,14 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
                 json_file.unlink()
 
     def test_sensevoice_smoke(self):
-        from sdk import transcriber_models as tm
+        from sdk.stt.sensevoice import SenseVoiceSTTModel
 
         try:
             import funasr  # pylint: disable=import-outside-toplevel, unused-import
         except ImportError:
             self.skipTest("SenseVoice optional dependencies are not installed.")
 
-        model = tm.SenseVoiceSTTModel(
+        model = SenseVoiceSTTModel(
             {
                 "model": "FunAudioLLM/SenseVoiceSmall",
                 "device": "cpu",
@@ -83,13 +85,13 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
         self._assert_sane_hypothesis(model.normalize_response(response, 0.0, 3.0))
 
     def test_whisper_api_smoke(self):
-        from sdk import transcriber_models as tm
+        from sdk.stt.whisper_api import APIWhisperSTTModel
 
         api_key = os.environ.get("OPENAI_API_KEY")
         if not api_key:
             self.skipTest("OPENAI_API_KEY is not set.")
 
-        model = tm.APIWhisperSTTModel(
+        model = APIWhisperSTTModel(
             {
                 "api_key": api_key,
                 "timeout": 30,
@@ -100,13 +102,13 @@ class TestOptionalRealProviderSmoke(unittest.TestCase):
         self._assert_sane_hypothesis(model.normalize_response(response, 0.0, 3.0))
 
     def test_deepgram_smoke(self):
-        from sdk import transcriber_models as tm
+        from sdk.stt.deepgram_api import DeepgramSTTModel
 
         api_key = os.environ.get("DEEPGRAM_API_KEY")
         if not api_key:
             self.skipTest("DEEPGRAM_API_KEY is not set.")
 
-        model = tm.DeepgramSTTModel(
+        model = DeepgramSTTModel(
             {
                 "api_key": api_key,
                 "audio_lang": "en",

@@ -11,16 +11,16 @@ from app.transcribe.providers import stt
 
 
 class TestSTTProviders(unittest.TestCase):
-    @patch("app.transcribe.providers.stt.tm.STTModelFactory")
+    @patch("app.transcribe.providers.stt.STTModelFactory")
     def test_default_engine_and_the_api_option(self, mock_factory_class):
         folder = os.path.dirname(os.path.dirname(__file__))
         with open(os.path.join(folder, "parameters.yaml"), encoding="utf-8") as file:
             config = yaml.safe_load(file)
         create = mock_factory_class.return_value.get_stt_model_instance
-        for name, api, expected in ((config["General"]["stt"], False, stt.tm.STTEnum.FASTER_WHISPER),
-                                    (config["General"]["stt"], True, stt.tm.STTEnum.WHISPER_API),
-                                    ("whisper", False, stt.tm.STTEnum.WHISPER_LOCAL),
-                                    ("whisper", True, stt.tm.STTEnum.WHISPER_API)):
+        for name, api, expected in ((config["General"]["stt"], False, stt.STTEnum.FASTER_WHISPER),
+                                    (config["General"]["stt"], True, stt.STTEnum.WHISPER_API),
+                                    ("whisper", False, stt.STTEnum.WHISPER_LOCAL),
+                                    ("whisper", True, stt.STTEnum.WHISPER_API)):
             with self.subTest(name=name, api=api):
                 stt.create_stt_model(name=name, config=config, api=api)
                 self.assertEqual(create.call_args.kwargs["stt_model"], expected)
@@ -53,7 +53,7 @@ class TestSTTProviders(unittest.TestCase):
         )
         runtime.set_transcriber.assert_called_once_with(transcriber_instance)
 
-    @patch("app.transcribe.providers.stt.tm.STTModelFactory")
+    @patch("app.transcribe.providers.stt.STTModelFactory")
     def test_create_deepgram_model_uses_configured_nova3_model(self, mock_factory_class):
         factory = mock_factory_class.return_value
         factory.get_stt_model_instance.return_value = "deepgram-model"
@@ -69,7 +69,7 @@ class TestSTTProviders(unittest.TestCase):
 
         self.assertEqual(model, "deepgram-model")
         factory.get_stt_model_instance.assert_called_once_with(
-            stt_model=stt.tm.STTEnum.DEEPGRAM_API,
+            stt_model=stt.STTEnum.DEEPGRAM_API,
             stt_model_config={
                 "api_key": "key",
                 "model": "nova-3",
@@ -77,7 +77,7 @@ class TestSTTProviders(unittest.TestCase):
             },
         )
 
-    @patch("app.transcribe.providers.stt.tm.STTModelFactory")
+    @patch("app.transcribe.providers.stt.STTModelFactory")
     def test_create_deepgram_model_defaults_to_nova3(self, mock_factory_class):
         factory = mock_factory_class.return_value
         factory.get_stt_model_instance.return_value = "deepgram-model"
@@ -89,7 +89,7 @@ class TestSTTProviders(unittest.TestCase):
         stt.create_stt_model(name="deepgram", config=config, api=True)
 
         factory.get_stt_model_instance.assert_called_once_with(
-            stt_model=stt.tm.STTEnum.DEEPGRAM_API,
+            stt_model=stt.STTEnum.DEEPGRAM_API,
             stt_model_config={
                 "api_key": "key",
                 "model": "nova-3",
@@ -97,7 +97,7 @@ class TestSTTProviders(unittest.TestCase):
             },
         )
 
-    @patch("app.transcribe.providers.stt.tm.STTModelFactory")
+    @patch("app.transcribe.providers.stt.STTModelFactory")
     def test_create_sensevoice_model_uses_optional_configuration(self, mock_factory_class):
         factory = mock_factory_class.return_value
         factory.get_stt_model_instance.return_value = "sensevoice-model"
@@ -114,7 +114,7 @@ class TestSTTProviders(unittest.TestCase):
 
         self.assertEqual(model, "sensevoice-model")
         factory.get_stt_model_instance.assert_called_once_with(
-            stt_model=stt.tm.STTEnum.SENSEVOICE_LOCAL,
+            stt_model=stt.STTEnum.SENSEVOICE_LOCAL,
             stt_model_config={
                 "model": "FunAudioLLM/SenseVoiceSmall",
                 "device": "cpu",

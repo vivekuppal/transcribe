@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import subprocess  # nosec
 import tempfile
-from sdk import transcriber_models as tm
+from sdk.stt.factory import STTEnum, STTModelFactory
 
 from ..audio_transcriber import DeepgramTranscriber, WhisperCPPTranscriber, WhisperTranscriber
 from ..openai_realtime_transcriber import OpenAIRealtimeTranscriber
@@ -38,7 +38,7 @@ def ensure_ffmpeg_available():
 
 def create_stt_model(name: str, config: dict, api: bool):
     """Create the STT model instance for the selected provider."""
-    model_factory = tm.STTModelFactory()
+    model_factory = STTModelFactory()
     if api and name.lower() == "faster-whisper":
         name = "whisper"    # The API is the same for both local Whisper engines.
 
@@ -49,7 +49,7 @@ def create_stt_model(name: str, config: dict, api: bool):
             "audio_lang": get_language_code(config["OpenAI"]["audio_lang"]),
         }
         return model_factory.get_stt_model_instance(
-            stt_model=tm.STTEnum.DEEPGRAM_API,
+            stt_model=STTEnum.DEEPGRAM_API,
             stt_model_config=stt_model_config,
         )
 
@@ -59,7 +59,7 @@ def create_stt_model(name: str, config: dict, api: bool):
             "audio_lang": get_language_code(config["OpenAI"]["audio_lang"]),
         }
         return model_factory.get_stt_model_instance(
-            stt_model=tm.STTEnum.WHISPER_CPP,
+            stt_model=STTEnum.WHISPER_CPP,
             stt_model_config=stt_model_config,
         )
 
@@ -72,7 +72,7 @@ def create_stt_model(name: str, config: dict, api: bool):
             "audio_lang": get_language_code(config["OpenAI"]["audio_lang"]),
         }
         return model_factory.get_stt_model_instance(
-            stt_model=tm.STTEnum.SENSEVOICE_LOCAL,
+            stt_model=STTEnum.SENSEVOICE_LOCAL,
             stt_model_config=stt_model_config,
         )
 
@@ -82,7 +82,7 @@ def create_stt_model(name: str, config: dict, api: bool):
             "audio_lang": get_language_code(config["OpenAI"]["audio_lang"]),
         }
         return model_factory.get_stt_model_instance(
-            stt_model=tm.STTEnum.FASTER_WHISPER,
+            stt_model=STTEnum.FASTER_WHISPER,
             stt_model_config=stt_model_config,
         )
 
@@ -93,7 +93,7 @@ def create_stt_model(name: str, config: dict, api: bool):
             "audio_lang": get_language_code(config["OpenAI"]["audio_lang"]),
         }
         return model_factory.get_stt_model_instance(
-            stt_model=tm.STTEnum.WHISPER_LOCAL,
+            stt_model=STTEnum.WHISPER_LOCAL,
             stt_model_config=stt_model_config,
         )
 
@@ -104,7 +104,7 @@ def create_stt_model(name: str, config: dict, api: bool):
             "audio_lang": get_language_code(config["OpenAI"]["audio_lang"]),
         }
         return model_factory.get_stt_model_instance(
-            stt_model=tm.STTEnum.WHISPER_API,
+            stt_model=STTEnum.WHISPER_API,
             stt_model_config=stt_model_config,
         )
 

@@ -14,7 +14,7 @@ import requests
 from app.transcribe import interactions
 from app.transcribe.cli import batch
 from app.transcribe.desktop import runtime as desktop_runtime
-from sdk import transcriber_models as tm
+from sdk.stt import whisper_local
 from sdk.audio_recorder import BaseRecorder
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -84,13 +84,13 @@ class TestStartup(unittest.TestCase):
 
     def test_language_change_does_not_load_the_model_again(self):
         config = {"local_transcripton_model_file": "base", "audio_lang": "en", "api_key": None}
-        with patch("whisper.load_model") as load, patch.object(tm, "print_gpu_status"), \
-                patch.object(tm.WhisperSTTModel, "download_model"):
-            model = tm.WhisperSTTModel(config)
+        with patch("whisper.load_model") as load, patch.object(whisper_local, "print_gpu_status"), \
+                patch.object(whisper_local.WhisperSTTModel, "download_model"):
+            model = whisper_local.WhisperSTTModel(config)
             model.set_lang("French")
 
         load.assert_called_once()
-        with patch.object(tm, "find_speech", return_value=None):
+        with patch.object(whisper_local, "find_speech", return_value=None):
             model.transcribe_pcm(bytes(3200))
         self.assertEqual(model.audio_model.transcribe.call_args.kwargs["language"], "French")
 

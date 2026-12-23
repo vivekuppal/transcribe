@@ -8,7 +8,7 @@ import unittest
 import wave
 from unittest.mock import MagicMock, patch
 
-from sdk.transcriber_models import SenseVoiceSTTModel
+from sdk.stt.sensevoice import SenseVoiceSTTModel
 
 
 class TestSenseVoiceSTTModel(unittest.TestCase):
