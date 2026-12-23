@@ -62,6 +62,8 @@ class STTModelFactory:
 class STTModelInterface:
     """Interface all Speech To Text Models must adhere to
     """
+    # Whether the microphone and the speaker can be transcribed at the same time.
+    supports_concurrent_requests = False
 
     def transcribe_pcm(self, pcm: bytes):
         """Get transcription of 16 kHz mono 16-bit PCM.
@@ -412,6 +414,8 @@ class WhisperSTTModel(STTModelInterface):
 class APIWhisperSTTModel(STTModelInterface):
     """Speech to Text using the Whisper API
     """
+    supports_concurrent_requests = True
+
     def __init__(self, stt_model_config: dict):
         # Check for api_key
         if stt_model_config["api_key"] is None:
@@ -623,6 +627,8 @@ class DeepgramSTTModel(STTModelInterface):
     """Speech to Text using the Deepgram API.
     It primarily deals with interacting with the Deepgram API.
     """
+    supports_concurrent_requests = True
+
     def __init__(self, stt_model_config: dict):
         # Check for api_key
         if stt_model_config["api_key"] is None:

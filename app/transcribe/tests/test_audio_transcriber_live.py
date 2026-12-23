@@ -2,6 +2,7 @@
 
 import datetime
 import unittest
+from types import SimpleNamespace
 
 from app.transcribe.audio_transcriber import WhisperTranscriber
 
@@ -37,7 +38,7 @@ class TestAudioTranscriberLiveBehavior(unittest.TestCase):
         self.transcriber = WhisperTranscriber(
             FakeSource(),
             FakeSource(),
-            model=object(),
+            model=SimpleNamespace(supports_concurrent_requests=False),
             convo=self.conversation,
             config={
                 "General": {
@@ -52,15 +53,13 @@ class TestAudioTranscriberLiveBehavior(unittest.TestCase):
         )
 
     def test_audio_buffer_is_trimmed_by_configured_window(self):
-        source_info = self.transcriber.audio_sources_properties["You"]
+        source = self.transcriber._sources["You"]
         audio = bytes(range(200)) * 64      # 0.4 s of 16 kHz mono 16-bit audio
-        source_info["last_sample"] = audio
 
-        with source_info["mutex"]:
-            self.transcriber._trim_audio_buffer_locked(source_info)
+        source.add(audio, datetime.datetime(2026, 1, 1), self.transcriber._window_bytes)
 
-        self.assertEqual(source_info["last_sample"], audio[-3200:])     # the last 0.1 s
-        self.assertAlmostEqual(source_info["buffer_start_seconds"], 0.3)
+        self.assertEqual(source.audio, audio[-3200:])       # the last 0.1 s
+        self.assertAlmostEqual(source.start_seconds, 0.3)
 
     def test_update_transcript_can_force_insert_or_update(self):
         now = datetime.datetime.utcnow()
@@ -72,8 +71,8 @@ class TestAudioTranscriberLiveBehavior(unittest.TestCase):
         self.assertTrue(self.conversation.updates[1]["update_previous"])
 
     def test_clear_transcript_data_resets_live_state_and_audio_window(self):
-        self.transcriber.audio_sources_properties["You"]["last_sample"] = b"1234"
-        self.transcriber.audio_sources_properties["You"]["buffer_start_seconds"] = 2.0
+        source = self.transcriber._sources["You"]
+        source.add(b"1234" * 1000, datetime.datetime(2026, 1, 1), self.transcriber._window_bytes)
         self.transcriber.live_transcript_manager.process_hypothesis(
             "You",
             _hypothesis("hello"),
@@ -82,8 +81,8 @@ class TestAudioTranscriberLiveBehavior(unittest.TestCase):
 
         self.transcriber.clear_transcript_data()
 
-        self.assertEqual(self.transcriber.audio_sources_properties["You"]["last_sample"], b"")
-        self.assertEqual(self.transcriber.audio_sources_properties["You"]["buffer_start_seconds"], 0.0)
+        self.assertEqual(source.audio, b"")
+        self.assertEqual(source.start_seconds, 0.0)
         self.assertTrue(self.conversation.cleared)
 
 
