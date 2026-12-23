@@ -56,24 +56,4 @@ The script installs PyInstaller in `build\tools`, so the environment of the prog
 
 ## Software Installation
 
-Note that installation files are generated every few weeks. So these file will almost always trail the latest codebase available in the repo.
-Latest Binary
-- Generated: 2024-06-02
-- Git version: 3b3502d
-
-1. Download the zip file from
-```
-https://drive.google.com/file/d/1kcgGbTKxZqgbJOShL0bc3Do34lLouYxF/view?usp=drive_link
-```
-2. Unzip the files in a folder.
-
-3. (Optional) Replace the Open API key in `parameters.yaml` or `override.yaml` file in the transcribe directory:
-
-   Replace the Open API key in `parameters.yaml` file manually. Open in a text editor and alter the line:
-
-      ```
-        api_key: 'API_KEY'
-      ```
-      Replace "API_KEY" with the actual OpenAI API key. Save the file.
-
-4. Execute the file `transcribe\transcribe.exe\transcribe.exe`
+See [Software Installation](../README.md#software-installation) in the README for the latest packages. After a new release, update the version, the date, the Git version, the sizes and the links there.
