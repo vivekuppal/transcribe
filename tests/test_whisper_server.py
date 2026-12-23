@@ -22,6 +22,8 @@ REPLY = {"segments": [{"text": " Hello.", "start": 0.0, "end": 0.9}, {"text": " 
 
 class FakeProgram:
     """Is started like whisper-server.exe, and answers like it."""
+    delay = 0       # seconds
+
     def __init__(self, status=200, reply=None, exit_code=None):
         self.status, self.reply, self.exit_code = status, reply or REPLY, exit_code
         self.commands, self.requests, self.servers = [], [], []
@@ -43,7 +45,9 @@ class FakeProgram:
 
             def do_POST(self):      # pylint: disable=invalid-name
                 program.requests.append((self.path, self.rfile.read(int(self.headers["Content-Length"]))))
-                self.answer(program.status, program.reply)
+                time.sleep(program.delay)
+                with contextlib.suppress(ConnectionError):      # the engine does not wait any more
+                    self.answer(program.status, program.reply)
 
             def log_message(self, *_):  # pylint: disable=arguments-differ
                 pass
@@ -119,6 +123,14 @@ class TestWhisperServer(unittest.TestCase):
     def test_file(self):
         self.start()
         self.assertEqual(self.model.get_sentences(str(ROOT / "tests" / "english.wav")), [" Hello."])
+
+    def test_only_live_audio_has_a_time_limit(self):
+        self.start()
+        self.fake.delay = 0.6
+        with patch.object(whisper_server.WhisperServer, "LIVE_SECONDS", 0.2):
+            response, output = self.transcribe()
+            self.assertEqual((response, output.count("[ERROR]")), (None, 1))
+            self.assertEqual(self.model.get_sentences(str(ROOT / "tests" / "english.wav")), [" Hello."])
 
     def test_server_starts_again_if_it_ended(self):
         self.start()

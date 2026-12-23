@@ -14,8 +14,9 @@ import requests
 class WhisperServer:
     """Runs the program on this computer, and starts it again if it ended."""
     START_SECONDS = 120
-    # The first request can take much longer than others, because the driver of the GPU prepares the program.
-    REQUEST_SECONDS = 120
+    # For live audio. The first request can take much longer than others, because the driver of the GPU prepares
+    # the program. There is no limit for files, because they can be long.
+    LIVE_SECONDS = 120
 
     def __init__(self, program: str, model_filename: str, log_file: str):
         self.program = program
@@ -68,7 +69,7 @@ class WhisperServer:
         self._process.kill()
         self._process.wait()
 
-    def transcribe(self, audio: bytes, language: str) -> dict:
+    def transcribe(self, audio: bytes, language: str, timeout: float | None = None) -> dict:
         """Transcribe the contents of an audio file. Returns the result in the form of main.exe.
         Raises an OSError if this fails. The errors of requests are such errors too."""
         self.start()
@@ -77,7 +78,7 @@ class WhisperServer:
             "response_format": "verbose_json",
             "token_timestamps": "false",            # otherwise it splits sentences after 60 characters
             "no_language_probabilities": "true",    # they take as long as the text
-        }, timeout=self.REQUEST_SECONDS)
+        }, timeout=timeout)
         reply.raise_for_status()
         return {"transcription": [
             {"text": segment["text"], "offsets": {"from": round(segment["start"] * 1000),

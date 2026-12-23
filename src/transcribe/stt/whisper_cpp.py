@@ -62,11 +62,11 @@ class WhisperCPPSTTModel(STTModelInterface):
         """Get transcription of 16 kHz mono 16-bit PCM. Only main.exe needs a file."""
         if self.server is None:
             return super().transcribe_pcm(pcm)
-        return self._ask_server(audio_format.to_wav(pcm))
+        return self._ask_server(audio_format.to_wav(pcm), WhisperServer.LIVE_SECONDS)
 
-    def _ask_server(self, audio: bytes):
+    def _ask_server(self, audio: bytes, timeout: float | None = None):
         try:
-            response = self.server.transcribe(audio, self.lang)
+            response = self.server.transcribe(audio, self.lang, timeout)
         except (OSError, ValueError, KeyError) as exception:
             self._report_server(exception)
             return None
