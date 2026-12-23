@@ -2,6 +2,7 @@ from __future__ import annotations
 import os
 import copy
 import subprocess
+import sys
 import zipfile
 import openai
 from appdirs import user_data_dir
@@ -281,6 +282,11 @@ def ensure_directory_exists(directory_path: str):
     #    print(f"Directory '{directory_path}' created.")
     # else:
     #     print(f"Directory '{directory_path}' already exists.")
+
+
+def get_package_folder() -> str | None:
+    """The folder of transcribe.exe, or None if Python runs the program. See build/build.py."""
+    return os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else None
 
 
 def get_data_path(app_name, filename=''):

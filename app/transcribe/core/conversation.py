@@ -12,10 +12,10 @@ from ..db import AppDB as appdb
 from ..db import conversation as convodb
 from ..db import llm_responses as llmrdb
 
-from tsutils import configuration
+from tsutils import configuration, utilities
 
 
-APP_DIR = Path(__file__).resolve().parent.parent
+APP_DIR = Path(utilities.get_package_folder() or Path(__file__).resolve().parent.parent)
 
 
 class Conversation:
