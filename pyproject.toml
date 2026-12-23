@@ -7,7 +7,7 @@ name = "transcribe"
 description = "Transcribes the microphone and the speaker, and suggests responses"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {file = "LICENSE"}
+license-files = ["LICENSE"]
 dynamic = ["version", "dependencies"]
 
 [project.scripts]
