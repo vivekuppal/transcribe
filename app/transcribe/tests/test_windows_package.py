@@ -101,6 +101,16 @@ class TestBuildScript(unittest.TestCase):
         self.assertEqual((self.folder / "parameters.yaml").read_bytes(), b"committed settings")
         git.assert_called_once_with("show", "HEAD:app/transcribe/parameters.yaml")
 
+    def test_package_has_the_licenses(self):
+        with patch.object(self.build, "git", return_value=b""):
+            self.build.add_files(self.folder, "abc1234")
+        self.build.write_zip(self.target, self.folder, [])
+        with zipfile.ZipFile(self.target) as package:
+            self.assertIn(b"MIT License", package.read("transcribe/LICENSE.txt"))
+            license_text = package.read("transcribe/licenses/SpeechRecognition.txt")
+        self.assertIn(b"Anthony Zhang", license_text)
+        self.assertIn(b"Redistributions in binary form", license_text)
+
     def test_package_has_an_empty_override_yaml_and_the_gpu_libraries(self):
         (self.folder / "override.yaml").write_bytes(b"")
         library = self.folder.parent / "cublas64_12.dll"
