@@ -90,7 +90,8 @@ class TestStartup(unittest.TestCase):
             model.set_lang("French")
 
         load.assert_called_once()
-        model.transcribe_pcm(bytes(3200))
+        with patch.object(tm, "find_speech", return_value=None):
+            model.transcribe_pcm(bytes(3200))
         self.assertEqual(model.audio_model.transcribe.call_args.kwargs["language"], "French")
 
     def start_capture(self, seconds_to_open):

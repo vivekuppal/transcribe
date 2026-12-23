@@ -37,7 +37,8 @@ class TestTranscribePcm(unittest.TestCase):
     def test_local_whisper_gets_samples_instead_of_a_file(self):
         model = model_of(tm.WhisperSTTModel, audio_model=MagicMock(), lang="en")
 
-        response = model.transcribe_pcm(PCM)
+        with patch.object(tm, "find_speech", return_value=None):
+            response = model.transcribe_pcm(PCM)
 
         self.assertIs(response, model.audio_model.transcribe.return_value)
         samples = model.audio_model.transcribe.call_args.args[0]
@@ -96,7 +97,8 @@ class TestTranscriberUsesMemory(unittest.TestCase):
         audio_queue = queue.Queue()
         audio_queue.put(("You", PCM, datetime(2026, 1, 1)))
 
-        with patch("tempfile.mkstemp") as mkstemp, patch("tempfile.mkdtemp") as mkdtemp:
+        with patch("tempfile.mkstemp") as mkstemp, patch("tempfile.mkdtemp") as mkdtemp, \
+                patch.object(tm, "find_speech", return_value=None):
             threading.Thread(target=transcriber.transcribe_audio_queue, args=(audio_queue,), daemon=True).start()
             self.assertTrue(received.wait(5))
 

@@ -1,7 +1,7 @@
 numpy==1.26.4; python_version < "3.13"
 numpy==2.1.3; python_version >= "3.13"
 openai-whisper==20250625
-# Optional engine: -stt faster-whisper
+# Engine for -stt faster-whisper. The default engine uses its voice activity detection.
 faster-whisper==1.2.1
 ctranslate2>=4.5,<5  # Needs the same CUDA libraries as the PyTorch build of setup.bat
 av<19  # faster-whisper 1.2.1 cannot read audio files with version 19
