@@ -3,6 +3,7 @@ import os
 import datetime
 import json
 import re
+import shutil
 import subprocess
 import tempfile
 import wave
@@ -29,6 +30,20 @@ class STTEnum(Enum):
 
 
 MODELS_DIR = f"{utilities.get_data_path(app_name='Transcribe')}/models/"
+
+
+def print_gpu_status():
+    """Print whether local Whisper uses the GPU, and why not if there is an NVIDIA GPU."""
+    available = torch.cuda.is_available()
+    print(f'[INFO] Speech To Text - Whisper using GPU: {available}')
+    if available or shutil.which('nvidia-smi') is None:     # installed with the NVIDIA driver
+        return
+    if torch.version.cuda is None:
+        print('[WARNING] The installed PyTorch cannot use the NVIDIA GPU, so transcription is slower. '
+              'Run setup.bat again to install one that can.')
+    else:
+        print('[WARNING] PyTorch cannot use the NVIDIA GPU, so transcription is slower. '
+              'Update the NVIDIA driver.')
 
 
 class STTModelFactory:
@@ -278,7 +293,7 @@ class WhisperSTTModel(STTModelInterface):
         self.model_filename = os.path.join(MODELS_DIR, model_filename)
         self.download_model()
         self.audio_model: whisper.Whisper = whisper.load_model(self.model_filename)
-        print(f'[INFO] Speech To Text - Whisper using GPU: {str(torch.cuda.is_available())}')
+        print_gpu_status()
         openai.api_key = stt_model_config["api_key"]
 
     def download_model(self):

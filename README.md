@@ -158,9 +158,9 @@ OpenAI:
 ## 🆕 Best Performance with GPU 🥇
 Application performs best with GPU support.
 
-Make sure you have installed CUDA libraries if you have GPU: https://developer.nvidia.com/cuda-downloads
+`setup.bat` detects an NVIDIA GPU and installs a PyTorch build that can use it. You need a recent NVIDIA driver. You do not need to install the CUDA libraries.
 
-Application will automatically detect and use GPU once CUDA libraries are installed.
+With local Whisper, the application prints `Whisper using GPU: True` when it starts. If it prints `False` on a computer with an NVIDIA GPU, the next line tells what to do.
 
 ## 🆕 Getting Started 🥇
 
