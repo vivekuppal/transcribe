@@ -63,6 +63,10 @@ class Config(Singleton.Singleton):
             sys.exit(1)
         except FileNotFoundError:
             self._override_data = None      # There are no settings of the user yet.
+        except OSError as err:
+            print(f'Failed to read yaml file: {self._override_config_filename}.')
+            print(f'Error: {err}')
+            sys.exit(1)
 
         # Merge default and override values
         self._current_data = copy.deepcopy(self._default_data)
