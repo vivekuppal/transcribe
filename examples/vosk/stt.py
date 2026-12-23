@@ -7,8 +7,6 @@ import wave
 # vosk.SetLogLevel(6)
 model = vosk.Model(lang="en-us")
 filename = '..\\wav\\1.wav'
-# filename = '..\\wav\\2.wav'
-# filename = '..\\wav\\3.wav'
 
 # Compared to whisper STT, vosk lacks punctuation and is slightly
 # slower for most samples that were tried.
