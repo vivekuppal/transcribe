@@ -41,7 +41,7 @@ RUNTIME_LIBRARIES = ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcru
 WINDOWS = Path(os.environ.get("SystemRoot", "C:\\Windows"))
 PRIVATE_FILES = ("uid.lock", "app.db", "mic.wav", "speaker.wav", "Transcribe.log")
 
-VERSION = runpy.run_path(str(ROOT / "app" / "transcribe" / "version.py"))["VERSION"]
+VERSION = runpy.run_path(str(ROOT / "src" / "transcribe" / "version.py"))["VERSION"]
 # The details that Windows shows in the properties of transcribe.exe.
 VERSION_FILE = """VSVersionInfo(
   ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}),
@@ -88,7 +88,7 @@ def find_commit() -> str:
 def get_gpu_libraries() -> list[Path]:
     """The libraries from the packages of NVIDIA. They are downloaded once for each version. The ones of the
     installed PyTorch are for CUDA 12.6, which does not support RTX 50 series cards."""
-    packages = runpy.run_path(str(ROOT / "sdk" / "nvidia_gpu.py"))["CUDA_PACKAGES"]
+    packages = runpy.run_path(str(ROOT / "src" / "transcribe" / "stt" / "nvidia_gpu.py"))["CUDA_PACKAGES"]
     folder = TOOLS / "-".join(["cuda", *(package.split("==")[1] for package in packages)])
     if not folder.is_dir():
         TOOLS.mkdir(parents=True, exist_ok=True)
@@ -124,7 +124,7 @@ def build_program() -> Path:
     """Returns the folder with transcribe.exe."""
     command = [sys.executable, "-m", "PyInstaller", str(ROOT / "build" / "launcher.py"), "--name", NAME,
                "--version-file", str(write_version_file()),
-               "--noconfirm", "--log-level", "WARN", "--paths", str(ROOT),
+               "--noconfirm", "--log-level", "WARN", "--paths", str(ROOT / "src"),
                "--distpath", str(WORK / "dist"), "--workpath", str(WORK / "temp"), "--specpath", str(WORK),
                "--collect-binaries", "ctranslate2"]
     metadata = [name for name in METADATA_PACKAGES if importlib.util.find_spec(name)]
@@ -144,12 +144,13 @@ def build_program() -> Path:
 def add_files(folder: Path, commit: str):
     """Add the files that belong next to transcribe.exe."""
     (folder / "override.yaml").write_bytes(b"")
-    (folder / "parameters.yaml").write_bytes(git("show", "HEAD:app/transcribe/parameters.yaml"))
+    (folder / "parameters.yaml").write_bytes(git("show", "HEAD:src/transcribe/config/parameters.yaml"))
     (folder / "version.txt").write_text(commit, encoding="utf-8")
     (folder / "README.txt").write_text(README.format(version=VERSION, commit=commit), encoding="utf-8")
     shutil.copy2(ROOT / "LICENSE", folder / "LICENSE.txt")
     (folder / "licenses").mkdir(exist_ok=True)
-    shutil.copy2(ROOT / "custom_speech_recognition" / "LICENSE.txt", folder / "licenses" / "SpeechRecognition.txt")
+    shutil.copy2(ROOT / "src" / "transcribe" / "audio" / "speech_recognition" / "LICENSE.txt",
+                 folder / "licenses" / "SpeechRecognition.txt")
     shutil.copytree(ROOT / "bin", folder / "bin", dirs_exist_ok=True)
 
 

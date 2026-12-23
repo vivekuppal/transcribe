@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=78.1.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "transcribe"
+description = "Transcribes the microphone and the speaker, and suggests responses"
+readme = "README.md"
+requires-python = ">=3.11"
+license-files = ["LICENSE"]
+dynamic = ["version", "dependencies"]
+
+[project.scripts]
+transcribe = "transcribe.main:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "transcribe.version.VERSION"}
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"transcribe.config" = ["parameters.yaml"]
+"transcribe.audio.speech_recognition" = ["LICENSE.txt"]

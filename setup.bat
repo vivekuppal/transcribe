@@ -15,7 +15,7 @@ if errorlevel 1 (
 REM Plain "pip install torch" gives a build that cannot use the GPU on Windows.
 set "TORCH_BUILD="
 set "CUDA_PACKAGES="
-for /f "tokens=1,2,*" %%A in ('python sdk\nvidia_gpu.py') do (
+for /f "tokens=1,2,*" %%A in ('python src\transcribe\stt\nvidia_gpu.py') do (
     set "TORCH_BUILD=%%A"
     set "TORCH_VERSION=%%B"
     set "CUDA_PACKAGES=%%C"
@@ -39,7 +39,6 @@ if defined CUDA_PACKAGES (
     )
 )
 
-cd app\transcribe
 python -m pip install -r requirements.txt
 if errorlevel 1 (
     echo Could not install the packages in requirements.txt.

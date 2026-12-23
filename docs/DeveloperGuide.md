@@ -1,12 +1,30 @@
 # Developer Guide #
 
+## Folders
+
+| Folder | Content |
+|---|---|
+| `src/transcribe` | The program. `main.py` in the folder of the repository starts it. |
+| `src/transcribe/audio` | Recording and playing audio |
+| `src/transcribe/stt` | Speech to text, with one file for each engine |
+| `src/transcribe/conversation` | The transcript, and how it is made from audio |
+| `src/transcribe/llm` | Responses |
+| `src/transcribe/ui` | The window |
+| `src/transcribe/storage` | The database |
+| `src/transcribe/config` | Settings. The defaults are in `parameters.yaml`. |
+| `src/transcribe/cli` | The command line |
+| `src/transcribe/common` | What all parts use |
+| `tests` | The tests |
+| `build` | Creates the Windows packages |
+| `bin` | The program of whisper.cpp |
+| `app/transcribe` | Only what older versions need to update: the old start file, and an empty `override.yaml` |
+
 ## 🎬 Testing Code changes
 
 Unit Tests
 
-Run all unit tests
+Run all unit tests in the folder of the repository, in the virtual environment
 ```
-cd transcribe\app\transcribe
 run_tests.bat
 ```
 
@@ -16,11 +34,11 @@ models, provider binaries, optional dependencies, or API keys:
 ```
 cd transcribe
 set TRANSCRIBE_REAL_STT_SMOKE=1
-venv\Scripts\python.exe -m unittest app.transcribe.tests.test_provider_smoke_optional -v
+run_tests.bat -p test_provider_smoke_optional.py -v
 ```
 
 The deterministic live transcription tests use provider fixtures and mocks and
-run as part of the normal `app.transcribe.tests` suite.
+run as part of the normal tests.
 
 ## Security Scanning
 
@@ -35,7 +53,7 @@ bandit -ll -c ./build/bandit.yaml -r .
 
 ## Creating Windows installs
 
-Run `setup.bat` once. For a new release, change `VERSION` in `app/transcribe/version.py`. The program shows it in Help > About Transcribe. Then run this in the repository folder:
+Run `setup.bat` once. For a new release, change `VERSION` in `src/transcribe/version.py`. The program shows it in Help > About Transcribe. Then run this in the repository folder:
 
 ```
 build\generate_binary.bat

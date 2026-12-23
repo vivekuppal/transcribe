@@ -14,7 +14,7 @@ def wait_if_the_window_closes():
 def run():
     """Run the program, and keep the window open after an error."""
     try:
-        from app.transcribe.main import main    # pylint: disable=import-outside-toplevel
+        from transcribe.main import main    # pylint: disable=import-outside-toplevel
         main()
     except SystemExit as exception:
         if exception.code:
