@@ -87,7 +87,7 @@ class TestInventedText(unittest.TestCase):
         with patch.object(speech_finder.importlib.util, "find_spec", return_value=None):
             self.assertIsNone(speech_finder.find_speech(np.zeros(RATE, np.float32)))
 
-    def check_tries(self, speech, results, expected_text, expected_temperatures, seconds=1):
+    def check_tries(self, speech, results, expected_text, expected_temperatures, seconds=1, file=None):
         """The library returns these results one after the other."""
         for model in self.engines([]):
             library = model.audio_model.transcribe
@@ -98,7 +98,8 @@ class TestInventedText(unittest.TestCase):
                                         SimpleNamespace(language="en")) for segments in results]
             with self.subTest(provider=model.provider, speech=speech), \
                     patch.object(whisper_local, "find_speech", return_value=speech):
-                self.assertEqual(model.transcribe_pcm(bytes(int(2 * RATE * seconds)))["text"], expected_text)
+                result = model.get_transcription(file) if file else model.transcribe_pcm(bytes(2 * RATE * seconds))
+                self.assertEqual(result["text"], expected_text)
                 self.assertEqual([call.kwargs["temperature"] for call in library.call_args_list],
                                  expected_temperatures)
 
@@ -119,10 +120,14 @@ class TestInventedText(unittest.TestCase):
                 again = [segment(" Yes.", temperature=temperature, probability=probability)]
                 self.check_tries([(0, 1)], [repeated, again], text, [0, (0, 0.6, 0.9)])
 
-    def test_whisper_decides_about_each_part_of_a_long_file(self):
+    def test_files_are_transcribed_as_before(self):
+        """Whatever the length is: live audio can be longer than a file."""
         unlikely = [segment(" Yes.", temperature=0.9, probability=-1.5)]
-        self.check_tries([(0, 1)], [unlikely], " Yes.", [(0, 0.6, 0.9)], seconds=30.1)
-        self.check_tries([(0, 1)], [unlikely], " Yes.", [0], seconds=30)
+        with patch.object(WhisperSTTModel, "_read_file", return_value=np.zeros(RATE, np.float32)), \
+                patch.object(FasterWhisperSTTModel, "_read_file", return_value=np.zeros(RATE, np.float32)):
+            self.check_tries([(0, 1)], [unlikely], " Yes.", [(0, 0.6, 0.9)], file="short.wav")
+        for seconds in (1, 40):
+            self.check_tries([(0, 1)], [unlikely], " Yes.", [0], seconds=seconds)
 
 
 @unittest.skipIf(importlib.util.find_spec("faster_whisper") is None, "faster-whisper is not installed")
