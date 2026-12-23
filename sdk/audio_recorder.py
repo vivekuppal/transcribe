@@ -376,9 +376,11 @@ def open_recorder(recorder_class, device: str, source_name: str, audio_file_name
     for index in ([] if device_index is None else [device_index]) + [None]:
         try:
             return recorder_class(source_name=source_name, audio_file_name=audio_file_name, device_index=index)
-        except Exception as exception:  # pylint: disable=broad-except
+        except PermissionError:     # about the file of the recording, not the device
+            raise
+        except (OSError, AssertionError) as exception:      # from PyAudio, and from the checks in Microphone
             name = f'default {device}' if index is None else f'{device} with index {index}'
-            print(f'[WARNING] Cannot use the {name}: {exception}')
+            print(f'[WARNING] Cannot use the {name}: {type(exception).__name__}: {exception}')
     print(f'[WARNING] Continuing without a {device}. Connect one and start again to use it.')
     return MissingRecorder(source_name)
 

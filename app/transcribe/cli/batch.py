@@ -14,11 +14,20 @@ from ..providers.stt import convert_audio_to_16khz, create_stt_model
 
 from tsutils import configuration, duration, utilities
 
+USAGE_SECONDS = 2       # A short command waits this long at most, so that it is counted too.
+
 
 def handle_batch_tasks(args, config: dict) -> bool:
     """Handle headless CLI tasks. Returns True when a task was executed."""
-    interactions.params(args)
+    usage = interactions.params(args)
+    is_handled = run_batch_task(args, config)
+    if is_handled:
+        usage.join(timeout=USAGE_SECONDS)
+    return is_handled
 
+
+def run_batch_task(args, config: dict) -> bool:
+    """Run the headless CLI task, if there is one. Returns whether there is one."""
     if args.list_devices:
         print("\n\nList all audio drivers and devices on this machine")
         ar.print_detailed_audio_info()

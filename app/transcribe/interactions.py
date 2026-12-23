@@ -78,9 +78,8 @@ def create_params(args: argparse.Namespace) -> dict:
 
 def params(args: argparse.Namespace) -> threading.Thread:
     """Load the GitHub page of the project, which shows us how much the program is used.
-    This happens in the background, so that a slow connection does not delay or stop the start.
-    It is not a daemon thread, so commands that end quickly are counted too."""
-    thread = threading.Thread(target=_load_github_page, name="Usage")
+    This happens in the background, so that a slow connection does not delay the start or the exit."""
+    thread = threading.Thread(target=_load_github_page, name="Usage", daemon=True)
     thread.start()
     return thread
 
