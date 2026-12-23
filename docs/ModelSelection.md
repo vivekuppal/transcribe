@@ -8,7 +8,7 @@ Transcribe architecture has two primary components that require model selection
 Speech to text can run locally, through a recorded-window API, or through a persistent streaming API.
 
 ### Local Speech to Text
-Local Speech to Text requires model selection. By default the `base` model for English is used. This model is downloaded on the first invocation of the application. There are many more models available, though they vary by size and compute power required.
+Local Speech to Text requires model selection. By default the `base` model for English is used. This model is downloaded on the first invocation of the application. The default engine, faster-whisper, gets its models from https://huggingface.co/Systran. The links below are for the engine of OpenAI (`-stt whisper`), which has the same models in another format. There are many more models available, though they vary by size and compute power required.
 
 See the help of transcribe `python main.py -h` for further details on local transcription models.
 
@@ -34,10 +34,10 @@ See the help of transcribe `python main.py -h` for further details on local tran
 ```
 
 ### Online Speech to Text
-The existing Whisper file API is enabled with `--api` while the `whisper` engine is selected:
+The existing Whisper file API is enabled with `--api` while the default engine or `whisper` is selected:
 
 ```powershell
-python main.py -stt whisper --api
+python main.py --api
 ```
 
 OpenAI Realtime is a separate streaming backend and does not use `--api`:

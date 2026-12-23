@@ -1,13 +1,30 @@
 """Unit tests for STT provider composition."""
 
+import os
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+
+import yaml
 
 from app.transcribe.providers import stt
 
 
 class TestSTTProviders(unittest.TestCase):
+    @patch("app.transcribe.providers.stt.tm.STTModelFactory")
+    def test_default_engine_and_the_api_option(self, mock_factory_class):
+        folder = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(folder, "parameters.yaml"), encoding="utf-8") as file:
+            config = yaml.safe_load(file)
+        create = mock_factory_class.return_value.get_stt_model_instance
+        for name, api, expected in ((config["General"]["stt"], False, stt.tm.STTEnum.FASTER_WHISPER),
+                                    (config["General"]["stt"], True, stt.tm.STTEnum.WHISPER_API),
+                                    ("whisper", False, stt.tm.STTEnum.WHISPER_LOCAL),
+                                    ("whisper", True, stt.tm.STTEnum.WHISPER_API)):
+            with self.subTest(name=name, api=api):
+                stt.create_stt_model(name=name, config=config, api=api)
+                self.assertEqual(create.call_args.kwargs["stt_model"], expected)
+
     @patch("app.transcribe.providers.stt.OpenAIRealtimeTranscriber")
     def test_create_openai_realtime_transcriber_bypasses_file_model_factory(self, mock_transcriber):
         runtime = SimpleNamespace(

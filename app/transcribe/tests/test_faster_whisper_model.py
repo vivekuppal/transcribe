@@ -70,6 +70,13 @@ class TestFasterWhisper(unittest.TestCase):
         self.create()
         self.assertEqual(self.library.download_model.call_count, 2)
 
+    def test_failed_download_is_explained(self):
+        self.library.download_model.side_effect = ConnectionError("huggingface.co cannot be reached")
+        with patch("builtins.print") as output, self.assertRaises(SystemExit):
+            self.create()
+        self.assertIn("huggingface.co cannot be reached", output.call_args.args[0])
+        self.assertIn("-stt whisper", output.call_args.args[0])
+
     def test_result_has_the_text_and_the_times(self):
         model, _ = self.create()
         result = model.normalize_response(model.transcribe_pcm(bytes(3200)), audio_start_seconds=10)

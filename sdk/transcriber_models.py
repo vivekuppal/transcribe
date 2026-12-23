@@ -524,7 +524,12 @@ class FasterWhisperSTTModel(WhisperSTTModel):
             return
         from faster_whisper import download_model
         print(f'[INFO] Downloading the {self.model} model of faster-whisper to {self.model_filename}')
-        download_model(self.model, output_dir=self.model_filename)
+        try:
+            download_model(self.model, output_dir=self.model_filename)
+        except OSError as exception:    # all errors of the connection are of this type
+            print(f"[ERROR] Cannot download the model: {exception}\nThis needs an internet connection once. If you "
+                  "used Transcribe before, its previous engine works without a download: python main.py -stt whisper")
+            raise SystemExit(1) from exception
 
     def _load(self, device: str, compute_type: str):
         from faster_whisper import WhisperModel
