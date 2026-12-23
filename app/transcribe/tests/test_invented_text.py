@@ -9,7 +9,9 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 
-from sdk import transcriber_models as tm
+from sdk.stt import speech as speech_finder, whisper_local
+from sdk.stt.whisper_faster import FasterWhisperSTTModel
+from sdk.stt.whisper_local import WhisperSTTModel
 
 RATE = 16000
 ENGLISH_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "..", "tests", "english.wav")
@@ -43,11 +45,11 @@ def noises(seconds):
 class TestInventedText(unittest.TestCase):
     def engines(self, segments):
         """Both local engines, with a library that returns these segments."""
-        whisper = tm.WhisperSTTModel.__new__(tm.WhisperSTTModel)
+        whisper = WhisperSTTModel.__new__(WhisperSTTModel)
         whisper.lang, whisper.audio_model = "en", MagicMock()
         whisper.audio_model.transcribe.return_value = {
             "text": "".join(item["text"] for item in segments), "segments": segments, "language": "en"}
-        faster = tm.FasterWhisperSTTModel.__new__(tm.FasterWhisperSTTModel)
+        faster = FasterWhisperSTTModel.__new__(FasterWhisperSTTModel)
         faster.lang, faster.device, faster.audio_model = "en", "cpu", MagicMock()
         faster.audio_model.transcribe.side_effect = lambda *_, **__: (
             iter([SimpleNamespace(**item) for item in segments]), SimpleNamespace(language="en"))
@@ -55,7 +57,7 @@ class TestInventedText(unittest.TestCase):
 
     def check(self, speech, segments, expected):
         for model in self.engines(segments):
-            with self.subTest(provider=model.provider), patch.object(tm, "find_speech", return_value=speech):
+            with self.subTest(provider=model.provider), patch.object(whisper_local, "find_speech", return_value=speech):
                 result = model.normalize_response(model.transcribe_pcm(bytes(3200)))
                 self.assertEqual(result.text, expected)
                 self.assertEqual("".join(item.text for item in result.segments).replace(" ", ""), expected.replace(" ", ""))
@@ -81,14 +83,14 @@ class TestInventedText(unittest.TestCase):
 
     def test_nothing_is_dropped_if_speech_is_not_known(self):
         self.check(None, [segment(" Hello.", ratio=REPEATED, no_speech=0.99)], "Hello.")
-        with patch.object(tm.importlib.util, "find_spec", return_value=None):
-            self.assertIsNone(tm.find_speech(np.zeros(RATE, np.float32)))
+        with patch.object(speech_finder.importlib.util, "find_spec", return_value=None):
+            self.assertIsNone(speech_finder.find_speech(np.zeros(RATE, np.float32)))
 
     def test_it_only_tries_again_when_somebody_speaks(self):
         for speech, temperature in (([(0, 1)], (0, 0.6, 0.9)), (None, (0, 0.6, 0.9)), ([], 0)):
             for model in self.engines([]):
                 with self.subTest(provider=model.provider, speech=speech), \
-                        patch.object(tm, "find_speech", return_value=speech):
+                        patch.object(whisper_local, "find_speech", return_value=speech):
                     model.transcribe_pcm(bytes(3200))
                     self.assertEqual(model.audio_model.transcribe.call_args.kwargs["temperature"], temperature)
 
@@ -107,16 +109,16 @@ class TestFindSpeech(unittest.TestCase):
         for seconds in (1, 6):
             for name, samples in {**noises(seconds), "silence": np.zeros(seconds * RATE, np.float32)}.items():
                 with self.subTest(name, seconds=seconds):
-                    self.assertEqual(tm.find_speech(samples), [])
+                    self.assertEqual(speech_finder.find_speech(samples), [])
 
     def test_speech_is_found_at_different_volumes(self):
         for volume in (1, 0.1, 0.01):
             with self.subTest(volume=volume):
-                self.assertTrue(tm.find_speech(self.speech * np.float32(volume)))
+                self.assertTrue(speech_finder.find_speech(self.speech * np.float32(volume)))
 
     def test_speech_is_found_between_noise(self):
         noise = noises(4)["pink"] * np.float32(0.2)
-        (start, *_), *_ = found = tm.find_speech(np.concatenate([noise, self.speech, noise]))
+        (start, *_), *_ = found = speech_finder.find_speech(np.concatenate([noise, self.speech, noise]))
         end = found[-1][1]
         self.assertGreater(start, 3)
         self.assertLess(end, 4 + self.speech.size / RATE + 1)

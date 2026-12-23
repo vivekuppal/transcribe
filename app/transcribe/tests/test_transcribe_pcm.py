@@ -16,7 +16,11 @@ import openai
 
 from app.transcribe.audio_transcriber import WhisperTranscriber
 from app.transcribe.desktop import runtime as desktop_runtime
-from sdk import transcriber_models as tm
+from sdk.stt import whisper_local
+from sdk.stt.base import STTModelInterface
+from sdk.stt.deepgram_api import DeepgramSTTModel
+from sdk.stt.whisper_api import APIWhisperSTTModel
+from sdk.stt.whisper_local import WhisperSTTModel
 
 PCM = np.array([0, 16384, -32768, 32767] * 4000, dtype="<i2").tobytes()     # one second
 
@@ -35,9 +39,9 @@ def model_of(model_class, **attributes):
 
 class TestTranscribePcm(unittest.TestCase):
     def test_local_whisper_gets_samples_instead_of_a_file(self):
-        model = model_of(tm.WhisperSTTModel, audio_model=MagicMock(), lang="en")
+        model = model_of(WhisperSTTModel, audio_model=MagicMock(), lang="en")
 
-        with patch.object(tm, "find_speech", return_value=None):
+        with patch.object(whisper_local, "find_speech", return_value=None):
             response = model.transcribe_pcm(PCM)
 
         self.assertIs(response, model.audio_model.transcribe.return_value)
@@ -53,7 +57,7 @@ class TestTranscribePcm(unittest.TestCase):
             return httpx2.Response(200, json={"text": "hello"})
 
         client = openai.OpenAI(api_key="test", http_client=httpx2.Client(transport=httpx2.MockTransport(respond)))
-        model = model_of(tm.APIWhisperSTTModel, stt_client=client)
+        model = model_of(APIWhisperSTTModel, stt_client=client)
 
         response = model.transcribe_pcm(PCM)
 
@@ -63,7 +67,7 @@ class TestTranscribePcm(unittest.TestCase):
         self.assertEqual(read_wav(requests[0][requests[0].index(b"RIFF"):]), (16000, 1, PCM))
 
     def test_deepgram_reply_is_returned(self):
-        model = model_of(tm.DeepgramSTTModel, audio_model=MagicMock(), model="nova-3")
+        model = model_of(DeepgramSTTModel, audio_model=MagicMock(), model="nova-3")
         transcribe_file = model.audio_model.listen.prerecorded.v.return_value.transcribe_file
 
         response = model.transcribe_pcm(PCM)
@@ -74,7 +78,7 @@ class TestTranscribePcm(unittest.TestCase):
     def test_engines_that_read_files_get_a_wav_file_that_is_cleaned_up(self):
         paths = []
 
-        class FileModel(tm.STTModelInterface):
+        class FileModel(STTModelInterface):
             def get_transcription(self, wav_file_path):
                 paths.append(wav_file_path)
                 with open(wav_file_path + ".json", "w", encoding="utf-8") as output:   # as whisper.cpp does
@@ -90,7 +94,7 @@ class TestTranscriberUsesMemory(unittest.TestCase):
     def test_captured_audio_reaches_the_model_and_the_transcript(self):
         received = threading.Event()
         conversation = SimpleNamespace(update_conversation=MagicMock(side_effect=lambda **_: received.set()))
-        model = model_of(tm.WhisperSTTModel, audio_model=MagicMock(), lang="en")
+        model = model_of(WhisperSTTModel, audio_model=MagicMock(), lang="en")
         model.audio_model.transcribe.return_value = {"text": "hello", "segments": []}
         transcriber = WhisperTranscriber(None, None, model, conversation, {
             "General": {"clear_transcript_periodically": False, "clear_transcript_interval_seconds": 90}})
@@ -98,7 +102,7 @@ class TestTranscriberUsesMemory(unittest.TestCase):
         audio_queue.put(("You", PCM, datetime(2026, 1, 1)))
 
         with patch("tempfile.mkstemp") as mkstemp, patch("tempfile.mkdtemp") as mkdtemp, \
-                patch.object(tm, "find_speech", return_value=None):
+                patch.object(whisper_local, "find_speech", return_value=None):
             threading.Thread(target=transcriber.transcribe_audio_queue, args=(audio_queue,), daemon=True).start()
             self.assertTrue(received.wait(5))
 

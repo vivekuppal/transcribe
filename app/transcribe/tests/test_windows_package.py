@@ -12,7 +12,8 @@ from unittest.mock import patch
 
 from app.transcribe.version import VERSION
 from sdk import nvidia_gpu
-from sdk import transcriber_models as tm
+from sdk.stt import gpu, whisper_cpp
+from sdk.stt.whisper_local import WhisperSTTModel
 from tsutils import utilities
 
 BUILD_FOLDER = Path(__file__).resolve().parents[3] / "build"
@@ -34,17 +35,17 @@ class TestFoldersInThePackage(unittest.TestCase):
 
     def test_gpu_libraries_and_whisper_cpp_are_in_the_package_folder(self):
         with patch.object(utilities, "get_package_folder", return_value="package"), \
-                patch.object(tm.subprocess, "call", return_value=1) as call, patch("builtins.print"), \
+                patch.object(whisper_cpp.subprocess, "call", return_value=1) as call, patch("builtins.print"), \
                 patch("builtins.open"):
-            self.assertEqual(tm.cuda_library_folders(), [os.path.join("package", "gpu")])
-            model = tm.WhisperCPPSTTModel.__new__(tm.WhisperCPPSTTModel)
+            self.assertEqual(gpu.cuda_library_folders(), [os.path.join("package", "gpu")])
+            model = whisper_cpp.WhisperCPPSTTModel.__new__(whisper_cpp.WhisperCPPSTTModel)
             model.model_filename, model.lang = "model.bin", "en"
             model.get_transcription("missing.wav")
         self.assertEqual(call.call_args.args[0][0], os.path.join("package", "bin", "main.exe"))
 
     def test_missing_whisper_is_explained(self):
         with patch.dict(sys.modules, {"whisper": None}), self.assertRaisesRegex(RuntimeError, "-stt faster-whisper"):
-            tm.WhisperSTTModel({})
+            WhisperSTTModel({})
 
 
 class TestSettingsOfThePackage(unittest.TestCase):

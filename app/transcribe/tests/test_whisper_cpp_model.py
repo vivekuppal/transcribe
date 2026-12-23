@@ -12,7 +12,7 @@ from unittest.mock import patch
 import torch
 
 from app.transcribe.cli import batch
-from sdk import transcriber_models as tm
+from sdk.stt import whisper_cpp
 
 RESULT = {"transcription": [{"offsets": {"from": 0, "to": 900}, "text": " Hello."}]}
 
@@ -23,11 +23,11 @@ class TestWhisperCpp(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         os.makedirs(os.path.join(folder.name, "logs"))
         self.folder = folder.name
-        for patcher in (patch.object(tm.utilities, "get_data_path", return_value=folder.name),
+        for patcher in (patch.object(whisper_cpp.utilities, "get_data_path", return_value=folder.name),
                         patch.object(tempfile, "tempdir", folder.name)):
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.model = object.__new__(tm.WhisperCPPSTTModel)
+        self.model = object.__new__(whisper_cpp.WhisperCPPSTTModel)
         self.model.model_filename = "ggml-base.bin"
         self.model.lang = "en"
 
@@ -46,7 +46,7 @@ class TestWhisperCpp(unittest.TestCase):
             return exit_code
 
         output = io.StringIO()
-        with patch.object(tm.subprocess, "call", side_effect=call), contextlib.redirect_stdout(output):
+        with patch.object(whisper_cpp.subprocess, "call", side_effect=call), contextlib.redirect_stdout(output):
             response = transcribe() if transcribe else self.model.transcribe_pcm(bytes(32000))
         return response, output.getvalue()
 
@@ -59,7 +59,7 @@ class TestWhisperCpp(unittest.TestCase):
             self.addCleanup(file.close)
 
         self.assertEqual(self.transcribe(result=json.dumps(RESULT), after=hold), (RESULT, ""))
-        with patch.object(tm.os, "unlink", side_effect=PermissionError("in use")):
+        with patch.object(whisper_cpp.os, "unlink", side_effect=PermissionError("in use")):
             response, output = self.transcribe(
                 result=json.dumps(RESULT),
                 transcribe=lambda: self.model.get_transcription(os.path.join(self.folder, "a.wav")))
