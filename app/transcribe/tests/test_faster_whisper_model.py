@@ -1,6 +1,7 @@
 """Tests for the faster-whisper engine. The library is replaced, so it does not have to be installed."""
 
 import contextlib
+import errno
 import io
 import os
 import sys
@@ -8,6 +9,8 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+
+import requests
 
 from app.transcribe.cli import batch
 from app.transcribe.providers import stt
@@ -69,6 +72,41 @@ class TestFasterWhisper(unittest.TestCase):
         os.remove(os.path.join(self.folder, "faster-whisper-base", "model.bin"))
         self.create()
         self.assertEqual(self.library.download_model.call_count, 2)
+
+    def failed_download(self, error):
+        """Returns what is printed."""
+        self.library.download_model.side_effect = error
+        with patch("builtins.print") as output, self.assertRaises(SystemExit):
+            self.create()
+        return output.call_args.args[0]
+
+    def test_failed_connection_is_explained(self):
+        class HubError(requests.HTTPError, FileNotFoundError):
+            """The library reports a missing connection with such a type."""
+
+        for error in (requests.ConnectionError("no route"), HubError("no route"), ConnectionError("no route"),
+                      TimeoutError("no route")):
+            with self.subTest(error=type(error)):
+                output = self.failed_download(error)
+                self.assertIn("no route", output)
+                self.assertIn("internet connection", output)
+                self.assertIn("-stt whisper", output)
+
+    def test_failed_storage_is_not_reported_as_a_connection_problem(self):
+        for error in (OSError(errno.ENOSPC, "No space left on device"), PermissionError("Access is denied"),
+                      FileExistsError("A file has this name"), OSError("I/O error")):
+            with self.subTest(error=error):
+                output = self.failed_download(error)
+                self.assertIn(str(error), output)
+                self.assertIn(os.path.join(self.folder, "faster-whisper-base"), output)
+                self.assertNotIn("internet", output)
+
+    def test_interrupted_download_without_a_connection_is_explained(self):
+        self.create()
+        os.remove(os.path.join(self.folder, "faster-whisper-base", "model.bin"))
+        # The library returns the folder without an error.
+        self.assertIn("internet connection", self.failed_download(lambda *_, **__: None))
+        self.assertEqual(self.library.WhisperModel.call_count, 1)
 
     def test_result_has_the_text_and_the_times(self):
         model, _ = self.create()

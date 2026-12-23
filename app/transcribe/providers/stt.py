@@ -39,6 +39,8 @@ def ensure_ffmpeg_available():
 def create_stt_model(name: str, config: dict, api: bool):
     """Create the STT model instance for the selected provider."""
     model_factory = tm.STTModelFactory()
+    if api and name.lower() == "faster-whisper":
+        name = "whisper"    # The API is the same for both local Whisper engines.
 
     if name.lower() == "deepgram":
         stt_model_config = {

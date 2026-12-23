@@ -116,7 +116,8 @@ General:
   disable_speaker: False
 # Possible values are whisper, faster-whisper, whisper.cpp, deepgram, sensevoice, openai-realtime
 # faster-whisper has the same models as whisper and needs less time, most of all without a GPU.
-  stt: whisper
+# With use_api, both of them use the Whisper API of OpenAI.
+  stt: faster-whisper
   continuous_response: True
   # Shortest time in seconds between two requests to the LLM for a response. A response is requested
   # when somebody finished speaking, or when new text has waited this long because nobody paused.

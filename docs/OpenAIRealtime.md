@@ -19,7 +19,7 @@ Run from `app/transcribe`:
 python main.py -stt openai-realtime
 ```
 
-The `-a`/`--api` switch is not required. That switch continues to mean the existing Whisper file API when `-stt whisper` is selected.
+The `-a`/`--api` switch is not required. That switch continues to mean the existing Whisper file API, with the default engine or `-stt whisper`.
 
 ## Audio and source separation
 
