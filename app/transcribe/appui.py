@@ -152,6 +152,10 @@ class AppUI(ctk.CTk):
         """Toggle the state of microphone input."""
         return self.controller.enable_disable_microphone()
 
+    def show_hide_transcript(self):
+        """Show or hide the transcript."""
+        return self.controller.show_hide_transcript()
+
     def update_interval_slider_value(self, slider_value):
         """Update the LLM response interval."""
         return self.controller.update_interval_slider_value(slider_value)

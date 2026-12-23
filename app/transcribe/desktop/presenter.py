@@ -9,6 +9,7 @@ class DesktopPresenter:
     FILEMENU_TRANSCRIPTION_INDEX = 1
     EDITMENU_SPEAKER_INDEX = 2
     EDITMENU_MICROPHONE_INDEX = 3
+    VIEWMENU_TRANSCRIPT_INDEX = 0
 
     def __init__(self):
         self.ui = None
@@ -58,6 +59,23 @@ class DesktopPresenter:
         self.ui.filemenu.entryconfigure(
             self.FILEMENU_TRANSCRIPTION_INDEX,
             label="Pause Transcription" if enabled else "Start Transcription",
+        )
+
+    def is_transcript_visible(self) -> bool:
+        """Whether the window shows the transcript."""
+        return self.ui.transcript_text.winfo_manager() != ""
+
+    def set_transcript_visible(self, visible: bool):
+        """Show or hide the transcript. The response uses the space of a hidden one."""
+        if visible:
+            self.ui.transcript_text.pack(side="left", fill="both", expand=True, padx=10, pady=10,
+                                         before=self.ui.right_frame)
+        else:
+            self.ui.transcript_text.pack_forget()
+            self.ui.focus_set()     # a hidden widget must not get the keys that are pressed
+        self.ui.viewmenu.entryconfigure(
+            self.VIEWMENU_TRANSCRIPT_INDEX,
+            label="Hide Transcript" if visible else "Show Transcript",
         )
 
     def set_response_interval(self, interval: int):

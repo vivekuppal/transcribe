@@ -147,6 +147,15 @@ class DesktopController:
         except Exception as exception:
             logger.error(f"Error toggling microphone state: {exception}")
 
+    def show_hide_transcript(self):
+        """Show or hide the transcript. Transcription continues when it is hidden."""
+        try:
+            visible = not self.presenter.is_transcript_visible()
+            self.presenter.set_transcript_visible(visible)
+            self.capture_action(f'{"Show" if visible else "Hide"} transcript')
+        except Exception as exception:
+            logger.error(f"Error showing or hiding the transcript: {exception}")
+
     def update_interval_slider_value(self, slider_value):
         """Persist the LLM response interval and update its label."""
         try:
