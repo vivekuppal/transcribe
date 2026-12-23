@@ -37,7 +37,7 @@ bandit -ll -c ./build/bandit.yaml -r .
 
 ## Creating Windows installs
 
-Run `setup.bat` once, on a computer with an NVIDIA GPU. For a new release, change `VERSION` in `app/transcribe/version.py`. The program shows it in Help > About Transcribe. Then run this in the repository folder:
+Run `setup.bat` once. For a new release, change `VERSION` in `app/transcribe/version.py`. The program shows it in Help > About Transcribe. Then run this in the repository folder:
 
 ```
 build\generate_binary.bat
@@ -48,7 +48,7 @@ It creates two packages in the `dist` folder:
 - `<date>-transcribe-<version>-cpu-only.zip` works on every PC with 64-bit Windows.
 - `<date>-transcribe-<version>-gpu+cpu.zip` also has the NVIDIA libraries, so it can use an NVIDIA GPU.
 
-`build\generate_binary.bat --cpu-only` creates only the first one, and does not need an NVIDIA GPU.
+The first build downloads these libraries (1.3 GB) from the packages of NVIDIA to `build\tools`. The computer does not need an NVIDIA GPU. `build\generate_binary.bat --cpu-only` creates only the first package, without this download.
 
 The packages use faster-whisper and do not have PyTorch, so `-stt whisper` and `-stt sensevoice` do not work in them. `override.yaml` is always empty, and `parameters.yaml` is the committed version, so your own settings and API keys are never in a package. `version.txt` has the commit, with a `+` if there were uncommitted changes in the code.
 

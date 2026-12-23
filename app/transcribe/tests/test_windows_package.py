@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app.transcribe.version import VERSION
+from sdk import nvidia_gpu
 from sdk import transcriber_models as tm
 from tsutils import utilities
 
@@ -124,6 +125,36 @@ class TestBuildScript(unittest.TestCase):
                 archive.assert_not_called()     # nothing private is written, not even for a moment
                 self.assert_no_package()
                 path.unlink()
+
+    def test_gpu_libraries_are_downloaded_once(self):
+        tools = self.folder.parent / "tools"
+        names = list(self.build.GPU_LIBRARIES)
+
+        def download(command, **_):
+            wheels = Path(command[command.index("--dest") + 1])
+            for number, name in enumerate(names):
+                with zipfile.ZipFile(wheels / f"nvidia_{number}.whl", "w") as wheel:
+                    wheel.writestr(f"nvidia/part/bin/{name}", name)
+                    wheel.writestr("nvidia/part/bin/other.dll", "not needed")
+
+        with patch.object(self.build, "TOOLS", tools), patch("builtins.print"), \
+                patch.object(self.build.subprocess, "run", side_effect=download) as run:
+            missing = names.pop()
+            with self.assertRaisesRegex(SystemExit, missing):
+                self.build.get_gpu_libraries()
+            self.assertEqual(list(tools.iterdir()), [])
+
+            names.append(missing)
+            run.reset_mock()
+            for _ in range(2):
+                libraries = self.build.get_gpu_libraries()
+            run.assert_called_once()
+        for package in nvidia_gpu.CUDA_PACKAGES:        # the same versions as in setup.bat
+            self.assertIn(package, run.call_args.args[0])
+        self.assertEqual([(path.name, path.read_text(encoding="utf-8")) for path in libraries],
+                         [(name, name) for name in self.build.GPU_LIBRARIES])
+        self.assertEqual(sorted(libraries[0].parent.iterdir()), sorted(libraries))
+        self.assertEqual(list(tools.iterdir()), [libraries[0].parent])      # the packages are not kept
 
     def assert_no_package(self):
         self.assertEqual([path.name for path in self.target.parent.iterdir()], [self.folder.name])
