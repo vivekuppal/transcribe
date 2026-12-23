@@ -65,7 +65,10 @@ def whisper_language_code(lang: str) -> str:
 
 def pytorch_library_folder() -> str:
     """The folder of the libraries of PyTorch, or '' without PyTorch. The ones of CUDA are there if it was
-    installed with GPU support."""
+    installed with GPU support. The Windows package has the ones of CUDA in its own folder."""
+    package_folder = utilities.get_package_folder()
+    if package_folder is not None:
+        return os.path.join(package_folder, 'gpu')
     torch = importlib.util.find_spec('torch')
     return '' if torch is None else os.path.join(os.path.dirname(torch.origin), 'lib')
 
@@ -331,7 +334,11 @@ class WhisperSTTModel(STTModelInterface):
     MAX_NO_SPEECH_PROBABILITY = 0.8     # Words that find_speech missed had up to 0.71.
 
     def __init__(self, stt_model_config: dict):
-        import whisper
+        try:
+            import whisper
+        except ImportError as exception:
+            raise RuntimeError("The engine whisper is not installed. The Windows package does not have it. "
+                               "Use -stt faster-whisper, which has the same models.") from exception
         self.model = stt_model_config['local_transcripton_model_file']
         self.lang = stt_model_config['audio_lang']
         model_filename = MODELS_DIR + self.model + ".pt"
@@ -552,6 +559,10 @@ class FasterWhisperSTTModel(WhisperSTTModel):
         """Returns None if there is no NVIDIA GPU, or if it cannot be used."""
         if not nvidia_gpu.is_present():
             return None
+        if utilities.get_package_folder() is not None and not os.path.isdir(pytorch_library_folder()):
+            print('[WARNING] This package cannot use the NVIDIA GPU, so transcription is slower. '
+                  'Use the gpu+cpu package.')
+            return None
         try:
             for library in self.GPU_LIBRARIES:      # the program ends without an error if one is missing
                 path = os.path.join(pytorch_library_folder(), library)
@@ -730,8 +741,9 @@ class WhisperCPPSTTModel(STTModelInterface):
     def get_transcription(self, wav_file_path: str):
         """Get text using STT
         """
-        # The second path is used in case of binary.
         program = "../../bin/main.exe" if os.path.isfile("../../bin/main.exe") else "./bin/main.exe"
+        if utilities.get_package_folder() is not None:
+            program = os.path.join(utilities.get_package_folder(), "bin", "main.exe")
         log_file = f"{utilities.get_data_path(app_name='Transcribe')}/logs/whisper.cpp.txt"
         # The program needs CUDA libraries.
         environment = {**os.environ, 'PATH': os.pathsep.join([os.environ.get('PATH', ''), pytorch_library_folder()])}

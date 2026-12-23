@@ -1,0 +1,161 @@
+"""Builds the Windows packages of Transcribe:
+
+    dist/<date>-transcribe-cpu-only.zip
+    dist/<date>-transcribe-gpu+cpu.zip      the same with the NVIDIA libraries for the GPU
+
+Run build/generate_binary.bat, which installs PyInstaller in build/tools and starts this script.
+
+The packages have faster-whisper, but not PyTorch, which would add more than 4 GB. So they do not have the
+engines whisper and sensevoice. Settings are never taken from this computer: override.yaml is always empty,
+and parameters.yaml is the committed one.
+"""
+import argparse
+import concurrent.futures
+import datetime
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / "build" / "tools"
+WORK = ROOT / "build" / "work"
+DIST = ROOT / "dist"
+NAME = "transcribe"
+
+DATA_PACKAGES = ("customtkinter", "wordcloud", "faster_whisper")
+METADATA_PACKAGES = ("huggingface_hub", "hf_xet")   # hf_xet is only used if its version is known
+# They need PyTorch, or only other excluded packages need them.
+EXCLUDED_MODULES = ("torch", "torchaudio", "whisper", "funasr", "modelscope", "transformers", "numba", "llvmlite",
+                    "scipy", "sympy", "tiktoken", "pytest", "bandit")
+# The libraries that faster-whisper loads for the GPU. whisper.cpp needs cudart64_12.dll too.
+GPU_LIBRARIES = ("cublas64_12.dll", "cublasLt64_12.dll", "cudnn64_9.dll", "cudart64_12.dll")
+# faster-whisper crashes with old versions of them, and Python and other programs have such versions.
+RUNTIME_LIBRARIES = ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+WINDOWS = Path(os.environ.get("SystemRoot", "C:\\Windows"))
+PRIVATE_FILES = ("uid.lock", "app.db", "mic.wav", "speaker.wav", "Transcribe.log")
+
+README = """Transcribe {version}
+
+1. Start transcribe.exe. Windows may warn about an unknown publisher, because the program is not signed.
+2. The first start downloads the speech to text model. This needs an internet connection once.
+3. For responses, add an OpenAI API key to override.yaml:
+
+OpenAI:
+  api_key: 'API_KEY'
+
+The gpu+cpu package uses an NVIDIA GPU if there is one. The cpu-only package works the same, but slower.
+The engines whisper and sensevoice are not included. The default, faster-whisper, has the same models as whisper.
+
+https://github.com/vivekuppal/transcribe
+"""
+
+
+def git(*arguments) -> bytes:
+    """The output of a git command."""
+    return subprocess.run(["git", *arguments], cwd=ROOT, check=True, capture_output=True).stdout
+
+
+def find_version() -> str:
+    """The commit, with a + if the code has changes that are not committed."""
+    changes = git("status", "--porcelain", "--untracked-files=no", "--", "*.py").strip()
+    return git("rev-parse", "--short", "HEAD").decode().strip() + ("+" if changes else "")
+
+
+def find_gpu_libraries() -> list[Path]:
+    """The NVIDIA libraries of the installed PyTorch."""
+    torch = importlib.util.find_spec("torch")
+    folder = Path(torch.origin).parent / "lib" if torch else ROOT
+    missing = [name for name in GPU_LIBRARIES if not (folder / name).is_file()]
+    if missing:
+        raise SystemExit(f"Cannot build the gpu+cpu package without {', '.join(missing)}. They come with the PyTorch "
+                         "build that setup.bat installs on a computer with an NVIDIA GPU. Use --cpu-only to skip it.")
+    return [folder / name for name in GPU_LIBRARIES]
+
+
+def build_program() -> Path:
+    """Returns the folder with transcribe.exe."""
+    command = [sys.executable, "-m", "PyInstaller", str(ROOT / "build" / "launcher.py"), "--name", NAME,
+               "--noconfirm", "--log-level", "WARN", "--paths", str(ROOT),
+               "--distpath", str(WORK / "dist"), "--workpath", str(WORK / "temp"), "--specpath", str(WORK),
+               "--collect-binaries", "ctranslate2"]
+    for option, names in (("--collect-data", DATA_PACKAGES), ("--copy-metadata", METADATA_PACKAGES),
+                          ("--exclude-module", EXCLUDED_MODULES)):
+        for name in names:
+            command += [option, name]
+    # PyInstaller searches for libraries in PATH. Without this, it takes them from other programs, such as Java.
+    path = os.pathsep.join([str(WINDOWS / "System32"), str(WINDOWS)])
+    subprocess.run(command, cwd=ROOT, check=True, env={**os.environ, "PATH": path, "PYTHONPATH": str(TOOLS)})
+    folder = WORK / "dist" / NAME
+    for name in RUNTIME_LIBRARIES:
+        shutil.copy2(WINDOWS / "System32" / name, folder / "_internal" / name)
+    return folder
+
+
+def add_files(folder: Path, version: str):
+    """Add the files that belong next to transcribe.exe."""
+    (folder / "override.yaml").write_bytes(b"")
+    (folder / "parameters.yaml").write_bytes(git("show", "HEAD:app/transcribe/parameters.yaml"))
+    (folder / "version.txt").write_text(version, encoding="utf-8")
+    (folder / "README.txt").write_text(README.format(version=version), encoding="utf-8")
+    shutil.copy2(ROOT / "LICENSE", folder / "LICENSE.txt")
+    shutil.copytree(ROOT / "bin", folder / "bin", dirs_exist_ok=True)
+
+
+def check_contents(sizes: dict[str, int]):
+    """Stop if a package with these files would have private files or settings."""
+    settings = [name for name in sizes if name.endswith("override.yaml")]
+    private = [name for name in sizes if name.rsplit("/", 1)[-1] in PRIVATE_FILES]
+    if settings != [f"{NAME}/override.yaml"] or sizes[settings[0]] != 0 or private:
+        raise SystemExit(f"The package would have private files or settings: {settings + private}")
+
+
+def write_zip(target: Path, folder: Path, gpu_libraries: list[Path]):
+    """Write the package. It only gets its name when it is complete and nothing private is in it."""
+    target.unlink(missing_ok=True)      # An older package must not look like the result of a failed build.
+    files = {path.relative_to(folder).as_posix(): path for path in sorted(folder.rglob("*")) if path.is_file()}
+    files.update({f"gpu/{path.name}": path for path in gpu_libraries})
+    files = {f"{NAME}/{name}": path for name, path in files.items()}
+    expected = {name: path.stat().st_size for name, path in files.items()}
+    check_contents(expected)
+
+    temporary = target.with_name(target.name + ".part")
+    try:
+        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as package:
+            for name, path in files.items():
+                package.write(path, name)
+        with zipfile.ZipFile(temporary) as package:
+            sizes = {entry.filename: entry.file_size for entry in package.infolist()}
+        check_contents(sizes)
+        if sizes != expected:
+            raise SystemExit("The files changed while the package was written. Build it again.")
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    print(f"{target}: {target.stat().st_size / 1e6:.0f} MB, unpacked {sum(sizes.values()) / 1e6:.0f} MB")
+
+
+def main():
+    """Build the packages."""
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--cpu-only", action="store_true", help="do not build the gpu+cpu package")
+    arguments = parser.parse_args()
+
+    packages = {"cpu-only": []}
+    if not arguments.cpu_only:
+        packages["gpu+cpu"] = find_gpu_libraries()
+    folder = build_program()
+    add_files(folder, find_version())
+    DIST.mkdir(exist_ok=True)
+    with concurrent.futures.ThreadPoolExecutor() as executor:
+        tasks = [executor.submit(write_zip, DIST / f"{datetime.date.today()}-{NAME}-{name}.zip", folder, libraries)
+                 for name, libraries in packages.items()]
+        for task in tasks:
+            task.result()
+
+
+if __name__ == "__main__":
+    main()

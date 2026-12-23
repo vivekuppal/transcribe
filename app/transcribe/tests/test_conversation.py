@@ -32,7 +32,7 @@ class TestConversation(unittest.TestCase):
         table = Conversations(self.engine)
         database = SimpleNamespace(get_invocation_id=lambda: 1, get_object=lambda name: table)
         for name, value in (("appdb", lambda: database),
-                            ("configuration", SimpleNamespace(Config=lambda **_: SimpleNamespace(data=CONFIG)))):
+                            ("load_config", lambda: SimpleNamespace(data=CONFIG))):
             patcher = patch.object(conversation, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)

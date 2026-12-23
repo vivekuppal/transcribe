@@ -2,6 +2,9 @@ __pycache__/
 .venv/
 venv
 output
+dist/
+build/tools/
+build/work/
 uid.lock
 transcription.txt
 app/transcribe/models/ggml-base.bin

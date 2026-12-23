@@ -5,17 +5,12 @@ from __future__ import annotations
 from heapq import merge
 import datetime
 import threading
-from pathlib import Path
 
 from .. import constants
 from ..db import AppDB as appdb
 from ..db import conversation as convodb
 from ..db import llm_responses as llmrdb
-
-from tsutils import configuration
-
-
-APP_DIR = Path(__file__).resolve().parent.parent
+from .config import load_config
 
 
 class Conversation:
@@ -56,10 +51,7 @@ class Conversation:
 
     def initialize_conversation(self):
         """Populate the initial system prompt and seed conversation."""
-        self.config = configuration.Config(
-            default_config_filename=str(APP_DIR / "parameters.yaml"),
-            override_config_filename=str(APP_DIR / "override.yaml"),
-        ).data
+        self.config = load_config().data
         prompt = self.config["General"]["system_prompt"]
         response_lang = self.config["OpenAI"]["response_lang"]
         if response_lang is not None:

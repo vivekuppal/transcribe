@@ -37,28 +37,22 @@ bandit -ll -c ./build/bandit.yaml -r .
 
 ## Creating Windows installs
 
-Install Winrar from https://www.win-rar.com/.
-
-Winrar is required for generating binaries from python code. If you do not intend to generate binaries and are only writing python code, you do not need to install winrar. 
-
-Install pyInstaller
+Run `setup.bat` once, on a computer with an NVIDIA GPU. Then run this in the repository folder:
 
 ```
-pip install pyinstaller==6.7.0
+build\generate_binary.bat
 ```
 
-In the file ```generate_binary.bat``` replace these paths at the top of the file to paths specific to your machine. 
+It creates two packages in the `dist` folder:
 
-```
-SET SOURCE_DIR=D:\Code\transcribe  
-SET OUTPUT_DIR=D:\Code\transcribe\output
-SET LIBSITE_PACAGES_DIR=D:\Code\transcribe\venv\Lib\site-packages
-SET EXECUTABLE_NAME=transcribe.exe
-SET ZIP_FILE_DIR=D:\Code\transcribe\transcribe.rar
-SET WINRAR=C:\Program Files\WinRAR\winRAR.exe
-```
+- `<date>-transcribe-cpu-only.zip` works on every PC with 64-bit Windows.
+- `<date>-transcribe-gpu+cpu.zip` also has the NVIDIA libraries, so it can use an NVIDIA GPU.
 
-Run ```generate_binary.bat``` file by replacing paths at the top of the file to the ones in your local machine. It should generate a zip file with everything compiled. To run the program simply go to zip file > transcribe.exe.
+`build\generate_binary.bat --cpu-only` creates only the first one, and does not need an NVIDIA GPU.
+
+The packages use faster-whisper and do not have PyTorch, so `-stt whisper` and `-stt sensevoice` do not work in them. `override.yaml` is always empty, and `parameters.yaml` is the committed version, so your own settings and API keys are never in a package. `version.txt` has the commit, with a `+` if there were uncommitted changes in the code.
+
+The script installs PyInstaller in `build\tools`, so the environment of the program does not change. To run a package, unzip it and start `transcribe\transcribe.exe`.
 
 ## Software Installation
 

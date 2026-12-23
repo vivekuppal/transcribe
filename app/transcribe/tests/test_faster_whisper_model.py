@@ -61,6 +61,16 @@ class TestFasterWhisper(unittest.TestCase):
     def devices(self):
         return [call.kwargs["device"] for call in self.library.WhisperModel.call_args_list]
 
+    def test_package_without_gpu_libraries_says_which_package_to_use(self):
+        self.is_gpu_present = True
+        with patch.object(tm.utilities, "get_package_folder", return_value=self.folder):
+            output = self.create()[1]
+            self.assertIn("gpu+cpu package", output)
+            self.assertEqual(self.devices(), ["cpu"])
+            os.mkdir(os.path.join(self.folder, "gpu"))
+            self.create()
+            self.assertEqual(self.devices(), ["cpu", "cuda"])
+
     def test_model_is_downloaded_once(self):
         self.create()
         self.create()
