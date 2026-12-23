@@ -1,5 +1,7 @@
 """Tests for transcribing captured audio from memory."""
 
+import contextlib
+import importlib.util
 import io
 import os
 import queue
@@ -37,12 +39,36 @@ class TestTranscribePcm(unittest.TestCase):
     def test_local_whisper_gets_samples_instead_of_a_file(self):
         model = model_of(tm.WhisperSTTModel, audio_model=MagicMock(), lang="en")
 
-        response = model.transcribe_pcm(PCM)
+        with patch.object(tm, "has_speech", return_value=True):
+            response = model.transcribe_pcm(PCM)
 
         self.assertIs(response, model.audio_model.transcribe.return_value)
         samples = model.audio_model.transcribe.call_args.args[0]
         self.assertEqual(samples.dtype, np.float32)
         np.testing.assert_allclose(samples[:4], [0, 0.5, -1, 32767 / 32768])
+
+    def test_local_whisper_does_not_invent_text_for_noise(self):
+        """Without the check, 6 s of noise became one sentence 14 times."""
+        noise = (np.random.default_rng(1).standard_normal(6 * 16000) * 1200).astype("<i2").tobytes()
+        model = model_of(tm.WhisperSTTModel, audio_model=MagicMock(), lang="en")
+        for is_installed in (True, False):
+            with self.subTest(is_installed=is_installed), contextlib.ExitStack() as patches:
+                if not is_installed:
+                    patches.enter_context(patch.object(tm.importlib.util, "find_spec", return_value=None))
+                elif importlib.util.find_spec("faster_whisper") is None:
+                    self.skipTest("faster-whisper is not installed")
+                response = model.transcribe_pcm(noise)
+                if is_installed:
+                    model.audio_model.transcribe.assert_not_called()
+                    self.assertEqual(model.normalize_response(response).text, "")
+                else:
+                    model.audio_model.transcribe.assert_called_once()
+
+    def test_local_whisper_tries_again_when_text_repeats(self):
+        model = model_of(tm.WhisperSTTModel, audio_model=MagicMock(), lang="en")
+        with patch.object(tm, "has_speech", return_value=True):
+            model.transcribe_pcm(PCM)
+        self.assertEqual(model.audio_model.transcribe.call_args.kwargs["temperature"], (0, 0.6, 0.9))
 
     def test_whisper_api_uploads_a_wav_file(self):
         requests = []
@@ -96,7 +122,8 @@ class TestTranscriberUsesMemory(unittest.TestCase):
         audio_queue = queue.Queue()
         audio_queue.put(("You", PCM, datetime(2026, 1, 1)))
 
-        with patch("tempfile.mkstemp") as mkstemp, patch("tempfile.mkdtemp") as mkdtemp:
+        with patch("tempfile.mkstemp") as mkstemp, patch("tempfile.mkdtemp") as mkdtemp, \
+                patch.object(tm, "has_speech", return_value=True):
             threading.Thread(target=transcriber.transcribe_audio_queue, args=(audio_queue,), daemon=True).start()
             self.assertTrue(received.wait(5))
 

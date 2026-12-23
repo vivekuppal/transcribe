@@ -70,6 +70,14 @@ def pytorch_library_folder() -> str:
     return '' if torch is None else os.path.join(os.path.dirname(torch.origin), 'lib')
 
 
+def has_speech(samples) -> bool:
+    """Whether somebody speaks in 16 kHz audio. Whisper invents text for noise, often one sentence many times."""
+    if importlib.util.find_spec('faster_whisper') is None:
+        return True     # not known
+    from faster_whisper.vad import get_speech_timestamps
+    return bool(get_speech_timestamps(samples))
+
+
 class STTModelFactory:
     """Factory class to get the appropriate STT Model
     """
@@ -326,6 +334,9 @@ class WhisperSTTModel(STTModelInterface):
         self.download_model()
         self.audio_model = whisper.load_model(self.model_filename)
         print_gpu_status()
+        if importlib.util.find_spec('faster_whisper') is None:
+            print("[WARNING] Noise can appear as text, because faster-whisper is not installed. It finds out whether "
+                  "somebody speaks. Run 'pip install -r requirements.txt' from app\\transcribe.")
         openai.api_key = stt_model_config["api_key"]
 
     def download_model(self):
@@ -404,10 +415,16 @@ class WhisperSTTModel(STTModelInterface):
         # For translation provide a decode_option for task=translate
         # options = {}
         # options['task'] = 'translate'
+        if isinstance(audio, str):
+            import whisper
+            audio = whisper.load_audio(audio)
+        if not has_speech(audio):
+            return {'text': '', 'segments': [], 'language': self.lang}
+        # Text can repeat after speech too. Then it tries again with the next temperature.
         return self.audio_model.transcribe(audio,
                                            fp16=False,
                                            language=self.lang,
-                                           temperature=0)
+                                           temperature=(0, 0.6, 0.9))
 
     def set_lang(self, lang: str):
         """Set Language for STT. The model is the same for all languages.
