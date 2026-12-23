@@ -63,12 +63,11 @@ def whisper_language_code(lang: str) -> str:
     return 'he' if lang == 'iw' else lang       # the language menu has the old code of Hebrew
 
 
-def add_pytorch_libraries(path: str) -> str:
-    """Add the CUDA libraries of PyTorch to a PATH. It has them if it was installed with GPU support."""
+def pytorch_library_folder() -> str:
+    """The folder of the libraries of PyTorch, or '' without PyTorch. The ones of CUDA are there if it was
+    installed with GPU support."""
     torch = importlib.util.find_spec('torch')
-    if torch is None:
-        return path
-    return os.pathsep.join([path, os.path.join(os.path.dirname(torch.origin), 'lib')])
+    return '' if torch is None else os.path.join(os.path.dirname(torch.origin), 'lib')
 
 
 class STTModelFactory:
@@ -364,10 +363,12 @@ class WhisperSTTModel(STTModelInterface):
             print('Could not find the correct model file')
             sys.exit()
 
-    def get_sentences(self, wav_file_path) -> dict:
-        """Get transcription from the provided audio file as individual sentences
+    def get_sentences(self, wav_file_path) -> list[str] | None:
+        """Get transcription from the provided audio file as individual sentences, or None if it failed
         """
-        result = self._run(wav_file_path)
+        result = self._transcribe(wav_file_path)
+        if not result:
+            return None
         sentences = []
         for segment in result['segments']:
             start = str(datetime.timedelta(seconds=int(segment['start'])))
@@ -472,7 +473,8 @@ class FasterWhisperSTTModel(WhisperSTTModel):
         self.audio_model = self._load_on_gpu() or self._load('cpu', 'int8')
 
     def download_model(self):
-        """Download the model from Hugging Face if needed. An interrupted download continues."""
+        """Download the model from Hugging Face if needed. An interrupted download continues.
+        A missing preprocessor_config.json is fine. The base model has none, and faster-whisper has defaults for it."""
         if all(glob.glob(os.path.join(glob.escape(self.model_filename), name))
                for name in ('model.bin', 'config.json', 'tokenizer.json', 'vocabulary.*')):
             return
@@ -483,6 +485,7 @@ class FasterWhisperSTTModel(WhisperSTTModel):
     def _load(self, device: str, compute_type: str):
         from faster_whisper import WhisperModel
         model = WhisperModel(self.model_filename, device=device, compute_type=compute_type)
+        self.device = device
         print(f'[INFO] Speech To Text - faster-whisper using GPU: {device == "cuda"}')
         return model
 
@@ -490,10 +493,13 @@ class FasterWhisperSTTModel(WhisperSTTModel):
         """Returns None if there is no NVIDIA GPU, or if it cannot be used."""
         if not nvidia_gpu.is_present():
             return None
-        os.environ['PATH'] = add_pytorch_libraries(os.environ.get('PATH', ''))
         try:
             for library in self.GPU_LIBRARIES:      # the program ends without an error if one is missing
-                ctypes.WinDLL(library, winmode=0)   # 0: search in PATH
+                path = os.path.join(pytorch_library_folder(), library)
+                if os.path.exists(path):
+                    ctypes.WinDLL(path)     # faster-whisper uses it, because it is loaded already
+                else:
+                    ctypes.WinDLL(library, winmode=0)   # 0: search in PATH
             # The same precision as openai-whisper. On a GTX 1660, smaller types are a third slower.
             return self._load('cuda', 'float32')
         except (OSError, RuntimeError, ValueError) as exception:
@@ -501,7 +507,18 @@ class FasterWhisperSTTModel(WhisperSTTModel):
             return None
 
     def _run(self, audio) -> dict:
-        """Returns the result in the form of openai-whisper."""
+        """Returns the result in the form of openai-whisper. Continues with the CPU if the GPU fails,
+        for example because other programs use its memory."""
+        try:
+            return self._run_model(audio)
+        except RuntimeError as exception:
+            if self.device == 'cpu':
+                raise
+            print(f'[WARNING] The GPU failed, so faster-whisper continues with the CPU: {exception}')
+            self.audio_model = self._load('cpu', 'int8')
+            return self._run_model(audio)
+
+    def _run_model(self, audio) -> dict:
         # Whisper invents text for noise, often one sentence many times. So the VAD removes audio without speech.
         # Text can repeat after speech too. Then it tries again with the next temperature.
         segments, info = self.audio_model.transcribe(
@@ -655,7 +672,7 @@ class WhisperCPPSTTModel(STTModelInterface):
         program = "../../bin/main.exe" if os.path.isfile("../../bin/main.exe") else "./bin/main.exe"
         log_file = f"{utilities.get_data_path(app_name='Transcribe')}/logs/whisper.cpp.txt"
         # The program needs CUDA libraries.
-        environment = {**os.environ, 'PATH': add_pytorch_libraries(os.environ.get('PATH', ''))}
+        environment = {**os.environ, 'PATH': os.pathsep.join([os.environ.get('PATH', ''), pytorch_library_folder()])}
         json_file_path = wav_file_path + ".json"        # written by the program
         try:
             with open(log_file, mode='a', encoding='utf-8') as log:

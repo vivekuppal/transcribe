@@ -9,6 +9,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from app.transcribe.cli import batch
 from app.transcribe.providers import stt
 from sdk import transcriber_models as tm
 
@@ -103,6 +104,43 @@ class TestFasterWhisper(unittest.TestCase):
         self.assertEqual(model.normalize_response(response).text, "")
         self.assertIn("out of memory", output.getvalue())
 
+    def test_failed_transcription_of_a_file_is_reported(self):
+        path = os.path.join(self.folder, "audio.wav")
+        with open(path, "wb") as file:
+            file.write(b"not audio")
+        args = SimpleNamespace(transcribe=path, output_file="unused.txt")
+        config = {"General": {"stt": "faster-whisper", "use_api": False},
+                  "OpenAI": {"local_transcripton_model_file": "base", "audio_lang": "English"}}
+        for error in (ValueError("Invalid data found when processing input"), RuntimeError("out of memory")):
+            with self.subTest(error=error):
+                self.library.WhisperModel.return_value.transcribe.side_effect = error
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as exit_:
+                    batch.transcribe_audio_file(args, config)
+                self.assertEqual(exit_.exception.code, 1)
+                self.assertIn(str(error), output.getvalue())
+                self.assertIn("Error during Transcription!", output.getvalue())
+        self.assertFalse(os.path.exists("unused.txt"))
+
+    def test_cpu_is_used_when_the_gpu_fails_during_a_transcription(self):
+        self.is_gpu_present = True
+        gpu, cpu = MagicMock(), MagicMock()
+        self.library.WhisperModel.side_effect = lambda *_, device, **__: gpu if device == "cuda" else cpu
+        cpu.transcribe.return_value = ([SimpleNamespace(start=0.0, end=1.0, text=" Hello.")], SimpleNamespace(language="en"))
+
+        def fail_while_reading():       # as faster-whisper does, because the segments are a generator
+            raise RuntimeError("CUDA failed with error out of memory")
+            yield       # pylint: disable=unreachable
+        gpu.transcribe.side_effect = lambda *_, **__: (fail_while_reading(), SimpleNamespace(language="en"))
+        model, _ = self.create()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            texts = [model.process_response(model.transcribe_pcm(bytes(3200))) for _ in range(2)]
+        self.assertEqual(texts, ["Hello.", "Hello."])
+        self.assertEqual(self.devices(), ["cuda", "cpu"])
+        self.assertEqual(gpu.transcribe.call_count, 1)
+        self.assertIn("out of memory", output.getvalue())
+
     def test_cpu_is_used_without_a_gpu(self):
         _, output = self.create()
         self.assertEqual(self.devices(), ["cpu"])
@@ -111,10 +149,18 @@ class TestFasterWhisper(unittest.TestCase):
 
     def test_gpu_is_used_with_the_libraries_of_pytorch(self):
         self.is_gpu_present = True
-        _, output = self.create()
-        self.assertEqual(self.devices(), ["cuda"])
-        self.assertTrue(os.environ["PATH"].endswith(os.path.join("torch", "lib")))
-        self.assertIn("using GPU: True", output)
+        path = os.environ["PATH"]
+        for has_libraries in (True, False):
+            with self.subTest(has_libraries=has_libraries), \
+                    patch.object(tm.os.path, "exists", return_value=has_libraries):
+                self.library.WhisperModel.reset_mock()
+                self.load_library.reset_mock()
+                _, output = self.create()
+                self.assertEqual(self.devices(), ["cuda"])
+                self.assertEqual([os.path.dirname(call.args[0]) for call in self.load_library.call_args_list],
+                                 [os.path.join("torch", "lib") if has_libraries else ""] * 2)
+                self.assertIn("using GPU: True", output)
+        self.assertEqual(os.environ["PATH"], path)
 
     def test_cpu_is_used_when_the_gpu_fails(self):
         self.is_gpu_present = True
