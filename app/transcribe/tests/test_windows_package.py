@@ -35,7 +35,7 @@ class TestFoldersInThePackage(unittest.TestCase):
         with patch.object(utilities, "get_package_folder", return_value="package"), \
                 patch.object(tm.subprocess, "call", return_value=1) as call, patch("builtins.print"), \
                 patch("builtins.open"):
-            self.assertEqual(tm.pytorch_library_folder(), os.path.join("package", "gpu"))
+            self.assertEqual(tm.cuda_library_folders(), [os.path.join("package", "gpu")])
             model = tm.WhisperCPPSTTModel.__new__(tm.WhisperCPPSTTModel)
             model.model_filename, model.lang = "model.bin", "en"
             model.get_transcription("missing.wav")

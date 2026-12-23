@@ -64,7 +64,7 @@ SenseVoice:
   use_itn: True
 ```
 
-`device: auto` uses CUDA when PyTorch detects a compatible GPU and otherwise uses the CPU. SenseVoiceSmall directly supports Chinese, English, Cantonese, Japanese, and Korean. Other configured languages use automatic language detection.
+`device: auto` uses CUDA when PyTorch detects a compatible GPU and otherwise uses the CPU. With an RTX 50 series card, it uses the CPU, because `setup.bat` installs PyTorch without GPU support for these cards. SenseVoiceSmall directly supports Chinese, English, Cantonese, Japanese, and Korean. Other configured languages use automatic language detection.
 
 ## Troubleshooting
 

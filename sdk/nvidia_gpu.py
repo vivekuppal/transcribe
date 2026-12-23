@@ -4,6 +4,11 @@ setup.bat runs this file before any package is installed, so it only uses the st
 """
 import subprocess
 
+# Later versions only have builds for CUDA 13. faster-whisper and whisper.cpp need the libraries of CUDA 12.
+PYTORCH_VERSION = '2.14.1'
+# The libraries of CUDA 12 without PyTorch, for faster-whisper and whisper.cpp.
+CUDA_PACKAGES = ('nvidia-cublas-cu12==12.9.2.10', 'nvidia-cudnn-cu12==9.28.1.4', 'nvidia-cuda-runtime-cu12==12.9.79')
+
 
 def _query(field: str) -> list[str]:
     """The value of a field for each NVIDIA GPU that is present and works."""
@@ -22,16 +27,18 @@ def is_present() -> bool:
     return bool(_query('name'))
 
 
+def needs_cuda_packages() -> bool:
+    """Whether there is an RTX 50 series card (compute capability 12). They need CUDA 12.8, and the last PyTorch
+    with a build for it is 2.11.0, which has a known vulnerability. So they get PyTorch for the CPU, and the
+    libraries of CUDA from NVIDIA."""
+    # Old drivers do not know this field.
+    return any(capability.strip().startswith('12.') for capability in _query('compute_cap'))
+
+
 def pytorch_build() -> str:
     """The PyTorch build to install on this computer."""
-    if not is_present():
-        return 'cpu'
-    # RTX 50 series cards (compute capability 12) need CUDA 12.8. That build does not support
-    # GTX 10 series and older cards. Old drivers do not know this field.
-    if any(capability.strip().startswith('12.') for capability in _query('compute_cap')):
-        return 'cu128'
-    return 'cu126'
+    return 'cu126' if is_present() and not needs_cuda_packages() else 'cpu'
 
 
 if __name__ == '__main__':
-    print(pytorch_build())
+    print(pytorch_build(), PYTORCH_VERSION, *(CUDA_PACKAGES if needs_cuda_packages() else ()))

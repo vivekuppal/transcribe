@@ -160,6 +160,8 @@ Application performs best with GPU support.
 
 `setup.bat` detects an NVIDIA GPU and installs a PyTorch build that can use it. You need a recent NVIDIA driver. You do not need to install the CUDA libraries.
 
+With an RTX 50 series card, the default engine and whisper.cpp use the GPU, and `-stt whisper` and `-stt sensevoice` use the CPU. The last PyTorch version that supports both these cards and CUDA 12 has a known vulnerability, so `setup.bat` installs PyTorch without GPU support, and gets the CUDA libraries from NVIDIA.
+
 Without an NVIDIA GPU, `setup.bat` installs a PyTorch build without CUDA libraries. The whisper.cpp program in the `bin` folder (`python main.py -stt whisper.cpp`) does not start without them. To use it on such a computer, install CUDA 12 from https://developer.nvidia.com/cuda-downloads. Other major versions do not have the files that it needs.
 
 ### Local transcription engine

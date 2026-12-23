@@ -91,7 +91,7 @@ def find_gpu_libraries() -> list[Path]:
     missing = [name for name in GPU_LIBRARIES if not (folder / name).is_file()]
     if missing:
         raise SystemExit(f"Cannot build the gpu+cpu package without {', '.join(missing)}. They come with the PyTorch "
-                         "build that setup.bat installs on a computer with an NVIDIA GPU. Use --cpu-only to skip it.")
+                         "build that setup.bat installs for NVIDIA GPUs before the RTX 50 series. Use --cpu-only to skip it.")
     return [folder / name for name in GPU_LIBRARIES]
 
 

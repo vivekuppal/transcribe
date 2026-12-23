@@ -37,12 +37,16 @@ class TestFasterWhisper(unittest.TestCase):
         for patcher in (patch.dict(sys.modules, {"faster_whisper": self.library}),
                         patch.object(tm, "MODELS_DIR", folder.name),
                         patch.object(tm, "find_speech", return_value=None),
-                        patch.object(tm.importlib.util, "find_spec", return_value=SimpleNamespace(origin="torch/x.py")),
+                        patch.object(tm.importlib.util, "find_spec", self.find_spec),
                         patch.object(tm.nvidia_gpu, "is_present", lambda: self.is_gpu_present),
                         patch.object(tm.ctypes, "WinDLL", self.load_library, create=True),
                         patch.dict(os.environ)):
             patcher.start()
             self.addCleanup(patcher.stop)
+
+    def find_spec(self, name):
+        """The packages of NVIDIA are in the temporary folder."""
+        return SimpleNamespace(origin="torch/x.py", submodule_search_locations=[self.folder] if name == "nvidia" else [])
 
     def download(self, _name, output_dir):
         os.makedirs(output_dir, exist_ok=True)
@@ -217,6 +221,18 @@ class TestFasterWhisper(unittest.TestCase):
                                  [os.path.join("torch", "lib") if has_libraries else ""] * 2)
                 self.assertIn("using GPU: True", output)
         self.assertEqual(os.environ["PATH"], path)
+
+    def test_gpu_is_used_with_the_packages_of_nvidia(self):
+        self.is_gpu_present = True
+        libraries = [os.path.join(self.folder, name, "bin", library)
+                     for name, library in (("cublas", "cublas64_12.dll"), ("cudnn", "cudnn64_9.dll"))]
+        for library in libraries:
+            os.makedirs(os.path.dirname(library))
+            with open(library, "w", encoding="utf-8"):
+                pass
+        self.create()
+        self.assertEqual([call.args[0] for call in self.load_library.call_args_list], libraries)
+        self.assertEqual(self.devices(), ["cuda"])
 
     def test_cpu_is_used_when_the_gpu_fails(self):
         self.is_gpu_present = True
