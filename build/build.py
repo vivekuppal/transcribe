@@ -18,6 +18,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -84,14 +85,29 @@ def find_commit() -> str:
     return git("rev-parse", "--short", "HEAD").decode().strip() + ("+" if changes else "")
 
 
-def find_gpu_libraries() -> list[Path]:
-    """The NVIDIA libraries of the installed PyTorch."""
-    torch = importlib.util.find_spec("torch")
-    folder = Path(torch.origin).parent / "lib" if torch else ROOT
-    missing = [name for name in GPU_LIBRARIES if not (folder / name).is_file()]
-    if missing:
-        raise SystemExit(f"Cannot build the gpu+cpu package without {', '.join(missing)}. They come with the PyTorch "
-                         "build that setup.bat installs for NVIDIA GPUs before the RTX 50 series. Use --cpu-only to skip it.")
+def get_gpu_libraries() -> list[Path]:
+    """The libraries from the packages of NVIDIA. They are downloaded once for each version. The ones of the
+    installed PyTorch are for CUDA 12.6, which does not support RTX 50 series cards."""
+    packages = runpy.run_path(str(ROOT / "sdk" / "nvidia_gpu.py"))["CUDA_PACKAGES"]
+    folder = TOOLS / "-".join(["cuda", *(package.split("==")[1] for package in packages)])
+    if not folder.is_dir():
+        TOOLS.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=TOOLS) as temporary:
+            print("Downloading the NVIDIA libraries (1.3 GB)", flush=True)
+            subprocess.run([sys.executable, "-m", "pip", "download", "--no-deps", "--no-cache-dir", "--only-binary=:all:",
+                            "--dest", temporary, *packages], check=True)
+            libraries = Path(temporary, "libraries")
+            libraries.mkdir()
+            for path in Path(temporary).glob("*.whl"):
+                with zipfile.ZipFile(path) as package:
+                    for name in package.namelist():
+                        if name.rsplit("/", 1)[-1] in GPU_LIBRARIES:
+                            with package.open(name) as source, open(libraries / Path(name).name, "wb") as target:
+                                shutil.copyfileobj(source, target)
+            missing = [name for name in GPU_LIBRARIES if not (libraries / name).is_file()]
+            if missing:
+                raise SystemExit(f"The packages of NVIDIA do not have {', '.join(missing)}.")
+            libraries.rename(folder)        # only when it is complete
     return [folder / name for name in GPU_LIBRARIES]
 
 
@@ -176,7 +192,7 @@ def main():
 
     packages = {"cpu-only": []}
     if not arguments.cpu_only:
-        packages["gpu+cpu"] = find_gpu_libraries()
+        packages["gpu+cpu"] = get_gpu_libraries()
     folder = build_program()
     add_files(folder, find_commit())
     DIST.mkdir(exist_ok=True)
