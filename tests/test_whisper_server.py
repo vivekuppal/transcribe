@@ -103,7 +103,7 @@ class TestWhisperServer(unittest.TestCase):
         return response, output.getvalue()
 
     def test_model_is_loaded_once(self):
-        self.assertIn("with its server", self.start())
+        self.assertIn("Using Whisper CPP", self.start())
         for _ in range(3):
             response, output = self.transcribe()
         result = self.model.normalize_response(response, audio_start_seconds=8.0)
@@ -118,7 +118,9 @@ class TestWhisperServer(unittest.TestCase):
         for name, value in (("language", "fr"), ("token_timestamps", "false"), ("no_language_probabilities", "true")):
             self.assertIn(f'name="{name}"\r\n\r\n{value}\r\n'.encode(), contents)
         self.assertIn(b"RIFF", contents)
-        self.assertIn("127.0.0.1", self.fake.commands[0])
+        command = self.fake.commands[0]
+        self.assertIn("127.0.0.1", command)
+        self.assertGreaterEqual(int(command[command.index("-t") + 1]), 4)
 
     def test_file(self):
         self.start()
@@ -140,7 +142,8 @@ class TestWhisperServer(unittest.TestCase):
 
     def test_problems_are_reported_once(self):
         for answers, message in (({"status": 500}, "500"), ({"reply": {"error": "x"}}, "segments"),
-                                 ({"exit_code": 3}, "exit code 3")):
+                                 ({"exit_code": 3}, "exit code 3"),
+                                 ({"exit_code": 0xC0000135}, "Visual C++ Redistributable")):
             with self.subTest(message):
                 output = self.start(**answers)
                 response, later = self.transcribe()
@@ -153,13 +156,6 @@ class TestWhisperServer(unittest.TestCase):
         with patch.object(whisper_server.WhisperServer, "START_SECONDS", 0):
             self.assertIn("not ready", self.start())
         self.fake.process.kill.assert_called_once()
-
-    def test_main_exe_is_used_without_the_server(self):
-        os.unlink(self.program)
-        self.assertNotIn("server", self.start())
-        with patch.object(whisper_cpp.subprocess, "call", return_value=1) as call:
-            self.transcribe()
-        self.assertEqual(call.call_args.args[0][0], os.path.join(self.repository, "bin", "main.exe"))
 
 
 class TestEndWithThisProgram(unittest.TestCase):

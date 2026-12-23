@@ -1,6 +1,7 @@
-"""The server program of whisper.cpp. It keeps the model in memory, unlike main.exe."""
+"""The server program of whisper.cpp. It keeps the model in memory."""
 
 import ctypes
+import os
 import secrets
 import socket
 import subprocess
@@ -17,6 +18,9 @@ class WhisperServer:
     # For live audio. The first request can take much longer than others, because the driver of the GPU prepares
     # the program. There is no limit for files, because they can be long.
     LIVE_SECONDS = 120
+    # More than the usual 4 are faster without a GPU, up to about two thirds of what the processor can run at once.
+    THREADS = max(4, (os.cpu_count() or 0) * 2 // 3)
+    DLL_NOT_FOUND = 0xC0000135      # exit code of a program on Windows
 
     def __init__(self, program: str, model_filename: str, log_file: str):
         self.program = program
@@ -43,7 +47,7 @@ class WhisperServer:
             with open(self.log_file, mode="a", encoding="utf-8") as log:
                 self._process = subprocess.Popen(  # pylint: disable=consider-using-with
                     [self.program, "-m", self.model_filename, "--host", "127.0.0.1", "--port", str(port),
-                     "--request-path", path],
+                     "--request-path", path, "-t", str(self.THREADS)],
                     stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                     creationflags=subprocess.CREATE_NO_WINDOW)
             self._job = end_with_this_program(self._process)
@@ -53,6 +57,9 @@ class WhisperServer:
         end = time.monotonic() + self.START_SECONDS
         while time.monotonic() < end:
             exit_code = self._process.poll()
+            if exit_code == self.DLL_NOT_FOUND:
+                raise OSError("A DLL is missing. Install the Microsoft Visual C++ Redistributable from "
+                              "https://aka.ms/vs/17/release/vc_redist.x64.exe")
             if exit_code is not None:
                 raise OSError(f"It ended with exit code {exit_code}. See {self.log_file}")
             try:
@@ -70,7 +77,7 @@ class WhisperServer:
         self._process.wait()
 
     def transcribe(self, audio: bytes, language: str, timeout: float | None = None) -> dict:
-        """Transcribe the contents of an audio file. Returns the result in the form of main.exe.
+        """Transcribe the contents of an audio file. Returns the parts of the text with their times.
         Raises an OSError if this fails. The errors of requests are such errors too."""
         self.start()
         reply = self._session.post(f"{self._url}/inference", files={"file": ("audio.wav", audio)}, data={

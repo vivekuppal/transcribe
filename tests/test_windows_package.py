@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from transcribe.version import VERSION
 from transcribe.stt import nvidia_gpu
-from transcribe.stt import gpu, whisper_cpp
+from transcribe.stt import gpu
 from transcribe.stt.whisper_local import WhisperSTTModel
 from transcribe.common import utilities
 
@@ -34,15 +34,9 @@ class TestFoldersInThePackage(unittest.TestCase):
         with patch.object(sys, "frozen", True, create=True), patch.object(sys, "executable", program):
             self.assertEqual(utilities.get_package_folder(), os.path.dirname(program))
 
-    def test_gpu_libraries_and_whisper_cpp_are_in_the_package_folder(self):
-        with patch.object(utilities, "get_package_folder", return_value="package"), \
-                patch.object(whisper_cpp.subprocess, "call", return_value=1) as call, patch("builtins.print"), \
-                patch("builtins.open"):
+    def test_gpu_libraries_are_in_the_package_folder(self):
+        with patch.object(utilities, "get_package_folder", return_value="package"):
             self.assertEqual(gpu.cuda_library_folders(), [os.path.join("package", "gpu")])
-            model = whisper_cpp.WhisperCPPSTTModel.__new__(whisper_cpp.WhisperCPPSTTModel)
-            model.model_filename, model.lang = "model.bin", "en"
-            model.get_transcription("missing.wav")
-        self.assertEqual(call.call_args.args[0][0], os.path.join("package", "bin", "main.exe"))
 
     def test_missing_whisper_is_explained(self):
         with patch.dict(sys.modules, {"whisper": None}), self.assertRaisesRegex(RuntimeError, "-stt faster-whisper"):
@@ -106,13 +100,14 @@ class TestBuildScript(unittest.TestCase):
     def test_whisper_cpp_of_the_user_is_not_in_the_package(self):
         source = self.folder.parent / "bin"
         (source / "Release").mkdir(parents=True)
-        for name in ("main.exe", "Release/whisper-server.exe"):
+        for name in ("whisper-server.exe", "Release/whisper-server.exe"):
             (source / name).touch()
         copy = shutil.copytree
         with patch.object(self.build, "git", return_value=b""), patch.object(
                 self.build.shutil, "copytree", side_effect=lambda _, *others, **options: copy(source, *others, **options)):
             self.build.add_files(self.folder, "abc1234")
-        self.assertEqual([path.name for path in (self.folder / "bin").iterdir()], ["main.exe"])
+        self.assertEqual({path.name for path in (self.folder / "bin").iterdir()},
+                         {"whisper-server.exe", *self.build.WHISPER_CPP_LIBRARIES})
 
     def test_package_has_the_licenses(self):
         with patch.object(self.build, "git", return_value=b""):

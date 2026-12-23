@@ -34,10 +34,12 @@ METADATA_PACKAGES = ("huggingface_hub", "hf_xet")
 # They need PyTorch, or only other excluded packages need them.
 EXCLUDED_MODULES = ("torch", "torchaudio", "whisper", "funasr", "modelscope", "transformers", "numba", "llvmlite",
                     "scipy", "sympy", "tiktoken", "pytest", "bandit")
-# The libraries that faster-whisper loads for the GPU. whisper.cpp needs cudart64_12.dll too.
-GPU_LIBRARIES = ("cublas64_12.dll", "cublasLt64_12.dll", "cudnn64_9.dll", "cudart64_12.dll")
+# The libraries that faster-whisper loads for the GPU.
+GPU_LIBRARIES = ("cublas64_12.dll", "cublasLt64_12.dll", "cudnn64_9.dll")
 # faster-whisper crashes with old versions of them, and Python and other programs have such versions.
 RUNTIME_LIBRARIES = ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+# whisper-server.exe is a program of its own, so it does not find those of transcribe.exe.
+WHISPER_CPP_LIBRARIES = ("msvcp140.dll", "vcomp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 WINDOWS = Path(os.environ.get("SystemRoot", "C:\\Windows"))
 PRIVATE_FILES = ("uid.lock", "app.db", "mic.wav", "speaker.wav", "Transcribe.log")
 
@@ -153,6 +155,8 @@ def add_files(folder: Path, commit: str):
                  folder / "licenses" / "SpeechRecognition.txt")
     # The user can have a current whisper.cpp in bin/Release, which is large.
     shutil.copytree(ROOT / "bin", folder / "bin", dirs_exist_ok=True, ignore=shutil.ignore_patterns("Release"))
+    for name in WHISPER_CPP_LIBRARIES:
+        shutil.copy2(WINDOWS / "System32" / name, folder / "bin" / name)
 
 
 def check_contents(sizes: dict[str, int]):
