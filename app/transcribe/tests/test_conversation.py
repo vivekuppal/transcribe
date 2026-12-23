@@ -1,5 +1,6 @@
 """Tests for keeping the conversation in memory and in the database."""
 
+import threading
 import unittest
 from datetime import datetime
 from types import SimpleNamespace
@@ -71,6 +72,27 @@ class TestConversation(unittest.TestCase):
         self.assertEqual(rows, [("You", "You: [Hello]\n"), ("Speaker", "Speaker: [one\ntwo]\n"),
                                 ("You", "You: [yes]\n")])
         self.assertEqual(shown, [("Speaker", "Speaker: [one two]\n"), ("Speaker", "Speaker: [three]\n")])
+
+    def test_handlers_can_tell_which_rows_are_from_before_a_clear(self):
+        shown = []
+        self.convo.set_handlers(None, lambda persona, row: shown.append((self.convo.clear_count, row)))
+        is_done = threading.Event()
+
+        def speak():
+            number = 0
+            while not is_done.is_set():
+                number += 1
+                self.say("Speaker", str(number))
+
+        thread = threading.Thread(target=speak)
+        thread.start()
+        for _ in range(20):
+            self.convo.clear_conversation_data()
+        is_done.set()
+        thread.join()
+
+        rows = "".join(row + "\n" for count, row in shown if count == self.convo.clear_count)
+        self.assertEqual(rows, self.convo.get_conversation(["Speaker"]))
 
     def test_transcript_update_is_one_statement(self):
         self.say("Speaker", "one")

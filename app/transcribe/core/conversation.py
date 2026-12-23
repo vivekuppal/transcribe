@@ -36,6 +36,7 @@ class Conversation:
         self.context = context
         self._initialized = False
         self._lock = threading.RLock()
+        self.clear_count = 0        # how often the conversation was cleared
         self.initialize_conversation()
 
     def set_handlers(self, update, insert, partial=None, finalize_partial=None) -> list[tuple[str, str]]:
@@ -83,10 +84,11 @@ class Conversation:
     def clear_conversation_data(self):
         """Clear all conversation data and restore initial prompts."""
         with self._lock:
+            self.clear_count += 1
             for persona in self.transcript_data:
                 self.transcript_data[persona].clear()
             self._initialized = False
-        self.initialize_conversation()
+            self.initialize_conversation()
 
     def update_conversation_by_id(self, persona: str, convo_id: int, text: str):
         """Update a single conversation row by its persisted id."""
@@ -166,8 +168,9 @@ class Conversation:
             transcript.append((convo_text, time_spoken, convo_id))
             self.last_update = datetime.datetime.utcnow()
 
-        if callback is not None:
-            callback(*callback_args)
+            # Within the lock, so that the window can tell rows from before and after a clear apart.
+            if callback is not None:
+                callback(*callback_args)
 
     def publish_partial(
         self,
