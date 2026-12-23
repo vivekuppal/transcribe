@@ -9,6 +9,7 @@ from abc import abstractmethod
 
 import pyaudiowpatch as pyaudio
 import custom_speech_recognition as sr
+from sdk import audio_format
 from tsutils import app_logging as al
 from tsutils import configuration  # noqa: E402 pylint: disable=C0413
 
@@ -151,10 +152,14 @@ class BaseRecorder:
         if self.config["General"].get("stt", "").lower() == "openai-realtime":
             return self._record_audio_continuously(audio_queue)
 
+        channels = self.source.channels
+
         def record_callback(_, audio: sr.AudioData) -> None:
             if self.enabled:
-                data = audio.get_raw_data()
-                self._enqueue_audio(audio_queue, data)
+                captured = audio.get_raw_data()
+                # Convert once here, so everything downstream works on 16 kHz mono.
+                data = audio_format.to_16k_mono(captured, audio.sample_rate, channels)
+                self._enqueue_audio(audio_queue, data, recording=captured)
 
         stop_func = self.recorder.listen_in_background(source=self.source,
                                                        source_name=self.source_name,
@@ -197,7 +202,11 @@ class BaseRecorder:
 
         return stop_capture
 
-    def _enqueue_audio(self, audio_queue: queue.Queue, data: bytes):
+    def _enqueue_audio(self, audio_queue: queue.Queue, data: bytes, recording: bytes = None):
+        """Queue audio for transcription and append it to the recording file.
+
+        recording: audio in the device format, when it differs from the queued data.
+        """
         audio_item = (self.source_name, data, datetime.utcnow())
         try:
             audio_queue.put_nowait(audio_item)
@@ -209,7 +218,7 @@ class BaseRecorder:
                 logger.warning("Audio ingress buffer remained full for %s; newest block was dropped", self.source_name)
         if self.audio_file_name:
             with open(file=self.audio_file_name+'.bak', mode='ab') as file_handle:
-                file_handle.write(data)
+                file_handle.write(data if recording is None else recording)
 
     def write_wav_data_to_file(self) -> str:
         """Write the raw input data into a wave file

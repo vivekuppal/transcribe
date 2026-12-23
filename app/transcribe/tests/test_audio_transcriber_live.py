@@ -53,13 +53,14 @@ class TestAudioTranscriberLiveBehavior(unittest.TestCase):
 
     def test_audio_buffer_is_trimmed_by_configured_window(self):
         source_info = self.transcriber.audio_sources_properties["You"]
-        source_info["last_sample"] = b"0123456789"
+        audio = bytes(range(200)) * 64      # 0.4 s of 16 kHz mono 16-bit audio
+        source_info["last_sample"] = audio
 
         with source_info["mutex"]:
             self.transcriber._trim_audio_buffer_locked(source_info)
 
-        self.assertEqual(source_info["last_sample"], b"89")
-        self.assertEqual(source_info["buffer_start_seconds"], 0.4)
+        self.assertEqual(source_info["last_sample"], audio[-3200:])     # the last 0.1 s
+        self.assertAlmostEqual(source_info["buffer_start_seconds"], 0.3)
 
     def test_update_transcript_can_force_insert_or_update(self):
         now = datetime.datetime.utcnow()
