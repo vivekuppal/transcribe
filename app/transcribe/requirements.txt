@@ -6,7 +6,6 @@ faster-whisper==1.2.1
 ctranslate2>=4.5,<5  # Needs the same CUDA libraries as the PyTorch build of setup.bat
 av<19  # faster-whisper 1.2.1 cannot read audio files with version 19
 huggingface-hub<1  # Later versions need a version of click that gtts does not accept
-standard-aifc==3.13.0; python_version >= "3.13"
 audioop-lts==0.3.1; python_version >= "3.13"
 openai==3.76.1
 websocket-client>=1.8,<2  # OpenAI Realtime WebSocket transport
