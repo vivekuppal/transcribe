@@ -369,21 +369,22 @@ class GPTResponder:
         """
         last_request = -math.inf
         while True:
-            transcriber.transcript_changed_event.wait()
-            changed_at = time.monotonic()
-            while True:
+            time.sleep(POLL_SECONDS)
+            unread_since = transcriber.unread_since
+            if unread_since is None:
+                continue
+            enabled = self.enabled
+            if enabled:
                 now = time.monotonic()
-                # The interval can change at any time.
-                is_time = now - changed_at >= self.llm_response_interval
-                if now - last_request >= self.llm_response_interval and \
-                        (is_time or transcriber.has_finished_text(get_speaking())):
-                    break
-                time.sleep(POLL_SECONDS)
-
-            is_cleared = not transcriber.transcript_changed_event.is_set()
-            transcriber.mark_text_as_read()
-            if self.enabled and not is_cleared:
+                # Read each time, because the interval can change and the transcript can be cleared.
+                interval = self.llm_response_interval
+                if now - last_request < interval:
+                    continue
+                if now - unread_since < interval and not transcriber.has_finished_text(get_speaking()):
+                    continue
                 last_request = now
+            transcriber.mark_text_as_read()
+            if enabled:
                 self.generate_response_from_transcript()
 
     def update_response_interval(self, interval):

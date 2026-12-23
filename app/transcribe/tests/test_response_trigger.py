@@ -32,8 +32,11 @@ class FakeTranscriber:
     has_finished_text = TranscriberInterface.has_finished_text
     mark_text_as_read = TranscriberInterface.mark_text_as_read
 
-    def __init__(self):
-        self.transcript_changed_event = threading.Event()
+    unread_since = None
+
+    def change(self):
+        if self.unread_since is None:
+            self.unread_since = time.monotonic()
 
 
 class SlowTranscriber(FakeTranscriber):
@@ -53,7 +56,13 @@ class TestResponder(unittest.TestCase):
         self.responder = gpt_responder.GPTResponder.__new__(gpt_responder.GPTResponder)
         self.responder.enabled = enabled
         self.responder.llm_response_interval = interval
-        self.responder.generate_response_from_transcript = lambda: self.requests.append(time.monotonic())
+        self.request_seconds = 0
+
+        def generate():
+            self.requests.append(time.monotonic())
+            time.sleep(self.request_seconds)
+
+        self.responder.generate_response_from_transcript = generate
         threading.Thread(target=self.responder.respond_to_transcriber, args=(transcriber,), daemon=True).start()
         self.started = time.monotonic()
 
@@ -62,14 +71,14 @@ class TestResponder(unittest.TestCase):
         time.sleep(0.05)
         self.assertEqual(self.requests, [])
 
-        self.transcriber.transcript_changed_event.set()
+        self.transcriber.change()
         wait_until(lambda: self.requests)
 
     def test_requests_are_an_interval_apart(self):
         self.start(FakeTranscriber(), interval=0.4)
-        self.transcriber.transcript_changed_event.set()
+        self.transcriber.change()
         wait_until(lambda: self.requests)
-        self.transcriber.transcript_changed_event.set()
+        self.transcriber.change()
         wait_until(lambda: len(self.requests) == 2)
 
         self.assertGreaterEqual(self.requests[1] - self.requests[0], 0.39)
@@ -78,9 +87,9 @@ class TestResponder(unittest.TestCase):
 
     def test_new_interval_is_used_immediately(self):
         self.start(FakeTranscriber(), interval=60)
-        self.transcriber.transcript_changed_event.set()
+        self.transcriber.change()
         wait_until(lambda: self.requests)
-        self.transcriber.transcript_changed_event.set()
+        self.transcriber.change()
         time.sleep(0.05)
         self.responder.update_response_interval(0.01)
 
@@ -88,31 +97,53 @@ class TestResponder(unittest.TestCase):
 
     def test_speech_without_pauses_gets_a_response_after_the_interval(self):
         self.start(SlowTranscriber(), interval=0.3)
-        self.transcriber.transcript_changed_event.set()
+        self.transcriber.change()
         wait_until(lambda: self.requests)
 
         self.assertGreaterEqual(self.requests[0] - self.started, 0.29)
 
     def test_text_that_is_cleared_gets_no_response(self):
         self.start(SlowTranscriber(), interval=0.2)
-        self.transcriber.transcript_changed_event.set()
+        self.transcriber.change()
         time.sleep(0.05)
-        self.transcriber.transcript_changed_event.clear()
+        self.transcriber.mark_text_as_read()
         time.sleep(0.3)
         self.assertEqual(self.requests, [])
 
-        self.transcriber.transcript_changed_event.set()
+        self.transcriber.change()
         wait_until(lambda: self.requests)
+
+    def test_text_after_a_clear_waits_for_its_own_interval(self):
+        self.start(SlowTranscriber(), interval=0.4)
+        self.transcriber.change()
+        time.sleep(0.3)
+        self.transcriber.mark_text_as_read()
+        self.transcriber.change()
+        changed_at = time.monotonic()
+        wait_until(lambda: self.requests)
+
+        self.assertGreaterEqual(self.requests[0] - changed_at, 0.39)
+
+    def test_time_of_a_slow_request_counts_for_text_that_waits(self):
+        self.start(SlowTranscriber(), interval=0.3)
+        self.request_seconds = 0.8
+        self.transcriber.change()
+        wait_until(lambda: self.requests)
+        time.sleep(0.1)
+        self.transcriber.change()       # waits for more than an interval when the request ends
+        wait_until(lambda: len(self.requests) == 2)
+
+        self.assertLess(self.requests[1] - self.requests[0], 0.8 + 0.2)
 
     def test_text_from_before_responses_were_enabled_gets_none(self):
         self.start(FakeTranscriber(), interval=60, enabled=False)
-        self.transcriber.transcript_changed_event.set()
-        wait_until(lambda: not self.transcriber.transcript_changed_event.is_set())
+        self.transcriber.change()
+        wait_until(lambda: self.transcriber.unread_since is None)
         self.responder.enabled = True
         time.sleep(0.05)
         self.assertEqual(self.requests, [])
 
-        self.transcriber.transcript_changed_event.set()
+        self.transcriber.change()
         wait_until(lambda: self.requests)
 
 
@@ -136,7 +167,7 @@ class TestFinishedText(unittest.TestCase):
         self.assertTrue(self.transcriber.has_finished_text({"You"}))       # starts to answer
         self.transcriber.mark_text_as_read()
         self.assertFalse(self.transcriber.has_finished_text(set()))
-        self.assertFalse(self.transcriber.transcript_changed_event.is_set())
+        self.assertIsNone(self.transcriber.unread_since)
 
     def test_text_is_not_finished_while_audio_waits(self):
         self.speak("Speaker", 1)
@@ -158,13 +189,41 @@ class TestFinishedText(unittest.TestCase):
 
         wait_until(lambda: len(self.model.requests) == 2 and self.transcriber.has_finished_text(set()))
 
+    def test_response_covers_the_text_of_somebody_who_still_speaks(self):
+        self.speak("Speaker", 1)
+        self.speak("You", 2)
+        wait_until(lambda: self.transcriber.has_finished_text({"You"}) and self.transcriber.has_finished_text({"Speaker"}))
+        self.transcriber.mark_text_as_read()        # for the response to the speaker, while the user speaks
+
+        self.model.answer = lambda numbers: "word2"     # the last piece adds no words
+        self.speak("You", 3, seconds=3)
+        wait_until(lambda: len(self.model.requests) == 3 and not self.transcriber._sources["You"].queue.unfinished_tasks)
+        self.assertFalse(self.transcriber.has_finished_text(set()))
+
+        self.model.answer = lambda numbers: "word2 word3"       # there are new words
+        self.speak("You", 4, seconds=6)
+        wait_until(lambda: self.transcriber.has_finished_text(set()))
+        self.assertFalse(self.transcriber.has_finished_text({"You"}))
+
+    def test_unread_since_is_the_first_change(self):
+        self.speak("Speaker", 1)
+        wait_until(lambda: self.transcriber.has_finished_text(set()))
+        first = self.transcriber.unread_since
+        self.speak("Speaker", 2, seconds=3)
+        self.speak("You", 3)
+        wait_until(lambda: len(self.model.requests) == 3 and self.transcriber.has_finished_text({"Speaker"}))
+        self.assertEqual(self.transcriber.unread_since, first)
+
+        self.transcriber.clear_transcript_data()
+        self.assertIsNone(self.transcriber.unread_since)
+
     def test_cleared_text_is_not_new(self):
         self.speak("Speaker", 1)
         wait_until(lambda: self.transcriber.has_finished_text(set()))
         self.transcriber.clear_transcript_data()
 
         self.assertFalse(self.transcriber.has_finished_text(set()))
-        self.assertFalse(self.transcriber.transcript_changed_event.is_set())
+        self.assertIsNone(self.transcriber.unread_since)
 
 
 class TestSpeechDetection(unittest.TestCase):

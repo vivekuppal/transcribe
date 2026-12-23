@@ -53,7 +53,7 @@ class _AudioSource:
         self.phrase_time = None         # when the current phrase was first spoken
         self.last_spoken = None
         self.new_phrase = True          # the current phrase has no transcript row yet
-        self.has_new_text = False       # since the text was last read for a response
+        self.unread_since = None        # time of the first change of text that no response covers
 
     def clear(self, cleared_at: datetime.datetime):
         """Forget all audio captured until now. The caller holds the lock."""
@@ -71,9 +71,9 @@ class _AudioSource:
             if self.cleared_at is not None and time_spoken <= self.cleared_at:
                 return
             if self.starts_new_phrase(time_spoken):
-                has_new_text = self.has_new_text
+                unread_since = self.unread_since
                 self._reset()
-                self.has_new_text = has_new_text
+                self.unread_since = unread_since
                 self.phrase_time = time_spoken
             self.last_spoken = time_spoken
             self.audio += audio
@@ -120,7 +120,6 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
         # Transcript_data should be replaced with the conversation object.
         # We do not need to store transcription in 2 different places.
         # self.transcript_data = {"You": [], "Speaker": []}
-        self.transcript_changed_event = threading.Event()
         self.stt_model = model
         # Local engines handle one request at a time. Others can serve both sources at once.
         self._model_lock = contextlib.nullcontext() if model.supports_concurrent_requests else threading.Lock()
@@ -179,19 +178,25 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
             self._sources[who_spoke].queue.put((data, time_spoken))
             audio_queue.task_done()
 
+    @property
+    def unread_since(self) -> float | None:
+        """Time of the first change of the transcript that no response has covered yet."""
+        times = [source.unread_since for source in self._sources.values()]
+        return min((time_ for time_ in times if time_ is not None), default=None)
+
     def has_finished_text(self, speaking: set[str]) -> bool:
         """Whether there is new text of somebody who finished speaking, and all of it was transcribed."""
         if self._captured.unfinished_tasks:
             return False
-        return any(source.has_new_text and name not in speaking and not source.queue.unfinished_tasks
+        return any(source.unread_since is not None and name not in speaking and not source.queue.unfinished_tasks
                    for name, source in self._sources.items())
 
     def mark_text_as_read(self):
-        """Only text that changes from now on is new."""
+        """Only text that changes from now on is new. This includes text of somebody who still speaks,
+        because a response is based on the whole transcript."""
         with self._all_sources_locked():
             for source in self._sources.values():
-                source.has_new_text = False
-            self.transcript_changed_event.clear()
+                source.unread_since = None
 
     @contextlib.contextmanager
     def _all_sources_locked(self):
@@ -262,8 +267,8 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
                     self.update_transcript(who_spoke, live_update.text, source.phrase_time,
                                            update_previous=live_update.update_previous)
                     source.new_phrase = False
-                    source.has_new_text = True
-                    self.transcript_changed_event.set()
+                    if source.unread_since is None:
+                        source.unread_since = time.monotonic()
                 self._commit_finished_text(who_spoke, hypothesis)
         except Exception as exception:  # pylint: disable=broad-except
             # The worker has to survive, or this source would stay silent.
@@ -365,7 +370,6 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
             cleared_at = datetime.datetime.utcnow()
             for source in self._sources.values():
                 source.clear(cleared_at)
-            self.transcript_changed_event.clear()
             self.live_transcript_manager.clear()
             self.conversation.clear_conversation_data()
 
