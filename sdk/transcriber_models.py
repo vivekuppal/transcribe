@@ -256,6 +256,7 @@ class SenseVoiceSTTModel(STTModelInterface):
             segments=segments or _single_segment(text, audio_start_seconds, audio_end_seconds),
             audio_start_seconds=audio_start_seconds,
             audio_end_seconds=audio_end_seconds,
+            exact_times=False,      # see _sentence_segments
         )
 
     def get_sentences(self, wav_file_path: str) -> list[str]:
@@ -447,7 +448,9 @@ class APIWhisperSTTModel(STTModelInterface):
     def _transcribe(self, file) -> dict:
         """Upload an open file, or a (name, contents) pair."""
         try:
-            return self.stt_client.audio.transcriptions.create(model='whisper-1', file=file)
+            # verbose_json is the only format of this model that has the times of segments.
+            return self.stt_client.audio.transcriptions.create(model='whisper-1', file=file,
+                                                               response_format='verbose_json')
         except Exception as exception:
             print('Exception in transcribing audio using whisper API.')
             print(exception)
@@ -494,10 +497,19 @@ class APIWhisperSTTModel(STTModelInterface):
     ) -> TranscriptionHypothesis:
         """Normalize Whisper API responses, which may only include text."""
         text = self.process_response(response) if response else ""
+        segments = [
+            TranscriptSegment(
+                id=index,
+                start_seconds=audio_start_seconds + float(segment.start),
+                end_seconds=audio_start_seconds + float(segment.end),
+                text=segment.text.strip(),
+            )
+            for index, segment in enumerate(getattr(response, "segments", None) or [])
+        ]
         return TranscriptionHypothesis(
             provider="whisper-api",
             text=text,
-            segments=_single_segment(text, audio_start_seconds, audio_end_seconds),
+            segments=segments or _single_segment(text, audio_start_seconds, audio_end_seconds),
             audio_start_seconds=audio_start_seconds,
             audio_end_seconds=audio_end_seconds,
         )
@@ -745,7 +757,15 @@ class DeepgramSTTModel(STTModelInterface):
         except AttributeError:
             utterances = []
 
-        for index, utterance in enumerate(utterances or []):
+        # An utterance only ends at a pause, so it can be long. Sentences are shorter.
+        try:
+            paragraphs = response.results.channels[0].alternatives[0].paragraphs.paragraphs
+            sentences = [{"start": sentence.start, "end": sentence.end, "transcript": sentence.text}
+                         for paragraph in paragraphs for sentence in paragraph.sentences]
+        except (AttributeError, IndexError, TypeError):
+            sentences = []
+
+        for index, utterance in enumerate(sentences or utterances or []):
             start = utterance.get("start") if isinstance(utterance, dict) else getattr(utterance, "start", 0.0)
             end = utterance.get("end") if isinstance(utterance, dict) else getattr(utterance, "end", 0.0)
             transcript = (

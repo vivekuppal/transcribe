@@ -5,15 +5,17 @@ import queue
 import time
 import threading
 import datetime
+import numpy as np
 # from db import AppDB as appdb
 from . import constants, conversation
 from .live_transcription import (
-    DEFAULT_AUDIO_CONTEXT_SECONDS,
+    DEFAULT_COMMIT_SECONDS,
     DEFAULT_WINDOW_SECONDS,
     LiveTranscriptManager,
 )
 from .transcriber import TranscriberInterface
 from sdk import audio_format
+from sdk.transcription_result import TranscriptionHypothesis
 from tsutils import app_logging as al
 from tsutils import duration
 
@@ -23,6 +25,9 @@ from tsutils import duration
 
 # pylint: disable=logging-fstring-interpolation
 PHRASE_TIMEOUT = 3.05
+CUT_MARGIN_SECONDS = 0.4    # how far from the end of a segment to look for a pause
+SENTENCE_ENDS = (".", "!", "?", "\u2026", "\u3002", "\uff01", "\uff1f", "\u0964", "\u06d4", "\u061f")
+QUIET_STEPS = 6             # length of that pause, in steps of 10 ms
 BYTES_PER_SECOND = audio_format.SAMPLE_RATE * audio_format.SAMPLE_WIDTH * audio_format.CHANNELS
 logger = al.get_module_logger(al.TRANSCRIBER_LOGGER)
 
@@ -74,6 +79,24 @@ class _AudioSource:
                 self.audio = self.audio[trim_bytes:]
                 self.start_seconds += trim_bytes / BYTES_PER_SECOND
 
+    def quietest_point(self, from_seconds: float, to_seconds: float) -> float:
+        """The quietest point of the audio between two positions in the phrase."""
+        samples = audio_format.to_float32(self.audio)
+        step = audio_format.SAMPLE_RATE // 100
+        first = max(0, int((from_seconds - self.start_seconds) * 100))
+        last = min(samples.size // step, int((to_seconds - self.start_seconds) * 100) + 1)
+        if last - first < QUIET_STEPS:
+            return (from_seconds + to_seconds) / 2
+        energy = np.square(samples[first * step:last * step]).reshape(-1, step).sum(axis=1)
+        quietest = int(np.convolve(energy, np.ones(QUIET_STEPS), "valid").argmin())
+        return self.start_seconds + (first + quietest + QUIET_STEPS / 2) / 100
+
+    def drop_audio_before(self, seconds: float):
+        """Drop audio before a position in the phrase. The caller holds the lock."""
+        samples = round((seconds - self.start_seconds) * audio_format.SAMPLE_RATE)
+        self.audio = self.audio[samples * audio_format.SAMPLE_WIDTH:]
+        self.start_seconds = seconds
+
 
 class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
 
@@ -97,8 +120,8 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
             general_config.get("live_transcription_window_seconds", DEFAULT_WINDOW_SECONDS)
         )
         self._window_bytes = int(window_seconds * audio_format.SAMPLE_RATE) * audio_format.SAMPLE_WIDTH
-        self.live_transcription_audio_context_seconds = float(
-            general_config.get("live_transcription_audio_context_seconds", DEFAULT_AUDIO_CONTEXT_SECONDS)
+        self._commit_seconds = float(
+            general_config.get("live_transcription_commit_seconds", DEFAULT_COMMIT_SECONDS)
         )
         self.clear_transcript_periodically: bool = \
             self.config['General']['clear_transcript_periodically']
@@ -197,15 +220,42 @@ class AudioTranscriber(TranscriberInterface):   # pylint: disable=C0115, R0902
                     new_phrase=source.new_phrase,
                 )
                 logger.info(f'{who_spoke}: transcribed text: {live_update.text}')
-                if not live_update.changed or live_update.text.lower() == 'you':
-                    return
-                self.update_transcript(who_spoke, live_update.text, source.phrase_time,
-                                       update_previous=live_update.update_previous)
-                source.new_phrase = False
-            self.transcript_changed_event.set()
+                changed = live_update.changed and live_update.text.lower() != 'you'
+                if changed:
+                    self.update_transcript(who_spoke, live_update.text, source.phrase_time,
+                                           update_previous=live_update.update_previous)
+                    source.new_phrase = False
+                self._commit_finished_text(who_spoke, hypothesis)
+            if changed:
+                self.transcript_changed_event.set()
         except Exception as exception:  # pylint: disable=broad-except
             # The worker has to survive, or this source would stay silent.
             print(exception)
+
+    def _commit_finished_text(self, who_spoke: str, hypothesis: TranscriptionHypothesis):
+        """Once the audio is long, fix the text that is finished and drop its audio, so that
+        requests stay short while somebody speaks without a pause. The caller holds the lock."""
+        source = self._sources[who_spoke]
+        audio_seconds = len(source.audio) / BYTES_PER_SECOND
+        if source.new_phrase or not hypothesis.exact_times or not 0 < self._commit_seconds < audio_seconds:
+            return
+        segments = [segment for segment in hypothesis.segments if segment.text]
+        finished = sum(1 for segment in self.live_transcript_manager.finished_segments(hypothesis) if segment.text)
+        finished = min(finished, len(segments) - 1)     # there is always some open text
+        # There is a pause after a sentence. A cut elsewhere can damage a word, so wait with that.
+        sentences = [index for index in range(1, finished + 1)
+                     if segments[index - 1].text.endswith(SENTENCE_ENDS)]
+        if sentences:
+            finished = sentences[-1]
+        elif finished < 1 or audio_seconds < 2 * self._commit_seconds:
+            return
+        # Engines are not exact to the word, so look for the pause between the segments.
+        cut_seconds = source.quietest_point(segments[finished - 1].end_seconds - CUT_MARGIN_SECONDS,
+                                            segments[finished].start_seconds + CUT_MARGIN_SECONDS)
+        open_text = " ".join(segment.text for segment in segments[finished:])
+        if self.live_transcript_manager.commit(who_spoke, open_text, cut_seconds):
+            source.drop_audio_before(cut_seconds)
+            logger.info(f'{who_spoke}: finished text up to {cut_seconds:.1f}s')
 
     def update_transcript(self, who_spoke, text, time_spoken, update_previous: bool):
         """Update transcript with new data

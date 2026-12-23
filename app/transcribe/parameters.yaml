@@ -84,8 +84,9 @@ General:
   live_transcription_window_seconds: 30
 # Text newer than this remains mutable so later overlapping windows can correct it.
   live_transcription_mutable_tail_seconds: 5
-# Audio context retained after stable text is committed.
-  live_transcription_audio_context_seconds: 10
+# When the audio of continuous speech is longer than this, finished text is fixed and its audio
+# is dropped, so that requests stay short. 0 turns this off.
+  live_transcription_commit_seconds: 10
 # Number of repeated hypotheses before text is considered stable.
   live_transcription_stability_passes: 2
 # These two parameters are used together.

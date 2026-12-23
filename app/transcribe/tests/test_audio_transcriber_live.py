@@ -45,7 +45,7 @@ class TestAudioTranscriberLiveBehavior(unittest.TestCase):
                     "clear_transcript_periodically": False,
                     "clear_transcript_interval_seconds": 90,
                     "live_transcription_window_seconds": 0.1,
-                    "live_transcription_audio_context_seconds": 1,
+                    "live_transcription_commit_seconds": 10,
                     "live_transcription_mutable_tail_seconds": 5,
                     "live_transcription_stability_passes": 2,
                 }
